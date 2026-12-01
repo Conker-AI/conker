@@ -447,6 +447,13 @@ def prove_service_ready(directory: Path, docker: Docker) -> dict[str, Any]:
                 raise RecoveryError("Recovered vault proof changed after restore.")
             if memory.get("memory_provider_key_verified") is not True:
                 raise RecoveryError("Recovered MemoryGate key cannot decrypt its provider token.")
+            # No token passes only when the restore found none. Holds from before the presence
+            # field recorded it as `verified`, which then meant a token was there and opened.
+            present = state.get(
+                "memory_provider_token_present", state.get("memory_provider_key_verified")
+            )
+            if memory.get("memory_provider_token_present") is not present:
+                raise RecoveryError("Recovered MemoryGate provider token changed after restore.")
             if turns != state.get("unfinished_turns"):
                 raise RecoveryError("Recovered Pi unfinished-work evidence changed after restore.")
             docker.run("start", postgres)

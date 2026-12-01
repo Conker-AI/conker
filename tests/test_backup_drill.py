@@ -12,18 +12,20 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-import recovery  # on sys.path through tests.recovery_fakes
-import recovery_data
-from recovery_docker import Docker
 
 from scripts import backup_cli, backup_drill
 from scripts.backup_schedule import UPDATE_BUSY, UPDATE_MARKERS, journal, last_record
 from scripts.host_ops_journal import OperationLock
-from tests.recovery_fakes import Engine
+from tests.recovery_fakes import Engine, fresh_install
 from tests.test_backup_schedule import hold_update
 from tests.test_host_ops import host
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))  # recovery runs as scripts/recovery.py: flat imports
+import recovery  # noqa: E402
+import recovery_data  # noqa: E402
+from recovery_docker import Docker  # noqa: E402
+
 LIVE = "conker"
 SECRETS = ("credential-must-survive", "original-install-secret", "password-verifier")
 
@@ -65,11 +67,17 @@ class DrillEngine(Engine):
 
 @pytest.fixture
 def stack(tmp_path):
+    return make_stack(tmp_path)
+
+
+def make_stack(tmp_path, *, fresh=False):
     root = tmp_path / "install"
     root.mkdir()
     for name in (".env", "versions.env", "docker-compose.yml"):
         (root / name).write_text("test configuration\n")
     engine = DrillEngine(tmp_path)
+    if fresh:
+        fresh_install(engine)
     snapshot = recovery.backup(root, None, cast(Docker, engine))
     workspace = root / ".conker" / "backup-schedule"
     workspace.mkdir(parents=True)
@@ -105,6 +113,19 @@ def test_drill_restores_checks_and_removes_every_trace(stack):
     # Only the isolated database ever ran; Pi and the gates never started.
     runs = [call for call in engine.calls if call[0] == "run" and "--entrypoint" not in call]
     assert len(runs) == 1 and "--network" in runs[0] and "none" in runs[0]
+
+
+def test_drill_passes_on_a_fresh_install_with_nothing_stored_yet(tmp_path):
+    # No provider token or MemoryGate key, vault value, approval, session, turn or memory job yet:
+    # the 0.6.54 drill stopped here with "The restored credentials did not open."
+    stack = make_stack(tmp_path, fresh=True)
+    engine = stack[1]
+
+    receipt = run(stack)
+
+    assert receipt["outcome"] == "passed", receipt
+    assert receipt["checks"] == list(backup_drill.CHECKS)
+    assert receipt["leftovers"] is None and engine.copies() == []
 
 
 def test_receipt_holds_names_and_outcomes_never_secrets(stack):

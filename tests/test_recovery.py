@@ -101,6 +101,7 @@ def test_snapshot_restores_vault_models_and_holds_actions(installed, tmp_path):
     assert state["status"] == "held"
     assert state["vault_values_verified"] == 1
     assert state["memory_provider_key_verified"] is True
+    assert state["memory_provider_token_present"] is True
     assert state["invalidated_requests"] == ["approval"]
     assert state["invalidated_browser_sessions"] == 1
     provider_state = json.loads((snapshot / "config/provider-state.json").read_text())

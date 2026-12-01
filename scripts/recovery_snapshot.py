@@ -50,7 +50,8 @@ def recovery_fingerprint(state: dict[str, Any]) -> str:
             "memory_provider_key_verified",
         )
     }
-    for key in ("source_layout", "database"):
+    # Facts that holds restored by earlier versions lack: their fingerprints stay valid.
+    for key in ("source_layout", "database", "memory_provider_token_present"):
         if key in state:
             fields[key] = state[key]
     return canonical_sha256(fields)

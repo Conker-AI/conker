@@ -8,13 +8,14 @@ import io
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tarfile
 from contextlib import closing
 from pathlib import Path
 
 import pytest
-from cryptography.fernet import InvalidToken
+from cryptography.fernet import Fernet, InvalidToken
 from test_recovery import installed as installed  # register the shared pytest fixture
 
 from tests.recovery_fakes import database, toolgate_store
@@ -128,6 +129,65 @@ def test_wrong_vault_key_fails_instead_of_generating_a_replacement(tmp_path):
     with pytest.raises(InvalidToken):
         recovery_data.verify_vault(tmp_path, {})
     assert (tmp_path / "vault.key").read_text() == "wrong-key"
+
+
+def memory_key_proof(store: Path) -> subprocess.CompletedProcess[str]:
+    """The proof as a recovery helper container runs it: the script itself, on the key's volume."""
+    script = ROOT / "scripts" / "recovery_data.py"
+    return subprocess.run(
+        [sys.executable, str(script), "verify-memory-key", str(store)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("token", [b"", b"\n"], ids=["no settings row", "empty column"])
+def test_memory_key_proof_passes_when_no_provider_token_was_ever_stored(tmp_path, token):
+    # A fresh install: MemoryGate holds no hosted provider token and has made no runtime key yet.
+    (tmp_path / "runtime-token").write_bytes(token)
+    result = memory_key_proof(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "memory_provider_key_verified": True,
+        "memory_provider_token_present": False,
+    }
+
+
+def test_memory_key_proof_opens_a_stored_provider_token(tmp_path):
+    key = Fernet.generate_key()
+    (tmp_path / "runtime-fernet.key").write_bytes(key + b"\n")
+    (tmp_path / "runtime-token").write_bytes(Fernet(key).encrypt(b"provider-secret") + b"\n")
+    result = memory_key_proof(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "memory_provider_key_verified": True,
+        "memory_provider_token_present": True,
+    }
+
+
+@pytest.mark.parametrize(
+    "key,token_file,error",
+    [
+        (Fernet.generate_key(), True, "InvalidToken"),
+        (None, True, "FileNotFoundError"),
+        (Fernet.generate_key(), False, "FileNotFoundError"),
+        (b"not-a-fernet-key", True, "ValueError"),
+    ],
+    ids=["wrong key", "missing key", "missing token file", "malformed key"],
+)
+def test_memory_key_proof_fails_when_a_stored_token_cannot_be_opened(
+    tmp_path, key, token_file, error
+):
+    if token_file:
+        token = Fernet(Fernet.generate_key()).encrypt(b"provider-secret")
+        (tmp_path / "runtime-token").write_bytes(token)
+    if key is not None:
+        (tmp_path / "runtime-fernet.key").write_bytes(key)
+    result = memory_key_proof(tmp_path)
+    assert result.returncode == 1 and result.stdout == ""
+    # The CLI names the failure's type only: never the token, the key or a path.
+    assert result.stderr.strip() == f"Recovery data operation failed: {error}"
 
 
 def test_unknown_toolgate_schema_fails_closed(tmp_path):

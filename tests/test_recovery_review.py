@@ -2,15 +2,23 @@
 
 import hashlib
 import json
+import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
-import recovery
-import recovery_layout
-import recovery_restore
+from cryptography.fernet import Fernet, InvalidToken
 from test_recovery import (
     installed as installed,  # register the shared pytest fixture
 )
+
+from tests.recovery_fakes import fresh_install
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))  # flat, as recovery.py
+import recovery
+import recovery_layout
+import recovery_restore
+import recovery_snapshot
 
 
 def operator_review(state, path, **changes):
@@ -62,6 +70,80 @@ def test_reviewed_restore_becomes_service_ready_without_touching_live_install(in
         for name, container in engine.containers.items()
         if name.startswith("source-")
     )
+
+
+def test_a_fresh_install_restores_and_becomes_service_ready(installed, tmp_path):
+    # Nothing stored yet is not a failure: no provider token or runtime key, no vault value, agent
+    # key, allowance, approval, browser session, unfinished turn or memory job.
+    fresh_install(installed[1])
+    destination, engine = reviewed_restore(installed, tmp_path)
+    held = json.loads((destination / recovery_layout.HOLD_FILE).read_text())
+    assert held["memory_provider_key_verified"] is True
+    assert held["memory_provider_token_present"] is False
+    assert held["vault_values_verified"] == 0
+    assert held["invalidated_requests"] == [] and held["unfinished_turns"] == []
+    assert held["held_memory_jobs"] == [] and held["invalidated_browser_sessions"] == 0
+    assert held["revoked_execution_keys"] == held["revoked_spending_allowances"] == 0
+
+    state = recovery_restore.prove_service_ready(destination, engine)
+
+    assert state["status"] == "service_ready"
+
+
+def as_the_previous_version_held_it(destination):
+    """A hold restored before the proof said whether a token was there: it said so in `verified`."""
+    path = destination / recovery_layout.HOLD_FILE
+    state = json.loads(path.read_text())
+    state["memory_provider_key_verified"] = state.pop("memory_provider_token_present")
+    state["restore_fingerprint"] = recovery_snapshot.recovery_fingerprint(state)
+    path.write_text(json.dumps(state))
+
+
+@pytest.mark.parametrize("previous_version", [False, True], ids=["this version", "previous"])
+@pytest.mark.parametrize(
+    "tamper,error,match",
+    [
+        ("empty the token", recovery.RecoveryError, "token changed after restore"),
+        ("swap the key", InvalidToken, None),
+    ],
+)
+def test_a_provider_token_that_goes_after_restore_is_refused(
+    installed, tmp_path, previous_version, tamper, error, match
+):
+    root, engine = installed
+    snapshot = recovery.backup(root, None, engine)
+    destination = tmp_path / "recovery"
+    state = recovery_restore.restore(snapshot, destination, engine)
+    if previous_version:
+        as_the_previous_version_held_it(destination)
+    operator_review(state, tmp_path / "review.json")
+    recovery_restore.review_recovery(destination, tmp_path / "review.json")
+    runtime = engine.volumes[state["volumes"]["memorygate-runtime"]]
+    if tamper == "empty the token":
+        (runtime / "runtime-token").write_bytes(b"")
+    else:
+        (runtime / "runtime-fernet.key").write_bytes(Fernet.generate_key())
+
+    with pytest.raises(error, match=match):
+        recovery_restore.prove_service_ready(destination, engine)
+
+    failed = json.loads((destination / recovery_layout.HOLD_FILE).read_text())
+    assert failed["status"] == "reviewed"
+    assert not (destination / recovery_layout.RECEIPTS_DIR / "service-ready.json").exists()
+
+
+def test_a_fresh_install_held_by_the_previous_version_becomes_service_ready(installed, tmp_path):
+    # The previous proof recorded `verified: false` for an empty token and then refused readiness.
+    root, engine = installed
+    fresh_install(engine)
+    snapshot = recovery.backup(root, None, engine)
+    destination = tmp_path / "recovery"
+    state = recovery_restore.restore(snapshot, destination, engine)
+    as_the_previous_version_held_it(destination)
+    operator_review(state, tmp_path / "review.json")
+    recovery_restore.review_recovery(destination, tmp_path / "review.json")
+
+    assert recovery_restore.prove_service_ready(destination, engine)["status"] == "service_ready"
 
 
 def test_review_refuses_missing_or_negative_prerequisites(installed, tmp_path):
