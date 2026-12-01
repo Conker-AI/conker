@@ -212,18 +212,16 @@ def _restored_wal_pi_database(store: Path) -> Path:
     return store / "pi.db"
 
 
-def test_restored_wal_pi_database_is_inspected_on_a_read_only_store(tmp_path):
+def test_restored_wal_pi_database_is_inspected_where_shm_cannot_be_created(tmp_path):
     # inspect-pi reads the restored Pi volume mounted read-only, where SQLite cannot create the
     # -shm file a WAL database needs (the v0.6.0 "unable to open database file" restore failure).
     store = tmp_path / "store"
     path = _restored_wal_pi_database(store)
-    if os.name == "nt":  # Windows ignores directory mode bits: occupy the -shm name instead
+    if os.name == "nt":  # Windows ignores directory mode bits: a directory takes the -shm name
         (store / "pi.db-shm").mkdir()
-    else:
+    else:  # a read-only store; the dangling link keeps -shm uncreatable even for root
+        (store / "pi.db-shm").symlink_to(tmp_path / "missing" / "pi.db-shm")
         store.chmod(0o555)
-        if os.access(store, os.W_OK):
-            store.chmod(0o755)
-            pytest.skip("running as root: a mode-0555 directory still takes new files")
     plain = path.resolve().as_uri() + "?mode=ro"
     try:
         # The cause: a plain read-only open fails here.
