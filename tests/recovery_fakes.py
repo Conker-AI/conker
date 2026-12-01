@@ -145,9 +145,10 @@ class Engine:
             """,
             )
             (self.volumes["original-gateway"] / "tls.key").write_text("local-tls-private-key")
-        database(
+        database(  # WAL, as Pi runs it: restore must inspect it on a read-only mount
             self.volumes["original-pi"] / "pi.db",
             """
+            PRAGMA journal_mode=WAL;
             CREATE TABLE turns(id TEXT, status TEXT, acted INTEGER, approval_request_id TEXT, started_at REAL);
             INSERT INTO turns VALUES ('turn-unknown','running',0,NULL,1);
             INSERT INTO turns VALUES ('turn-acted','acted_no_reply',1,'approval',2);

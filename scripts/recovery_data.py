@@ -246,7 +246,16 @@ def invalidate_browser_sessions(database: Path) -> dict:
 
 
 def unfinished_turns(database: Path) -> list[dict]:
-    with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+    # inspect-pi reads the restored Pi volume on a read-only mount, where SQLite cannot create the
+    # -shm file a WAL database needs: open it immutable, which reads pi.db alone. Restore writes no
+    # sidecars and Pi never runs on a recovery volume, so changes waiting beside it mean a writer
+    # touched it; refuse rather than miss them.
+    for suffix in ("-wal", "-journal"):
+        sidecar = Path(str(database) + suffix)
+        if sidecar.exists() and sidecar.stat().st_size:
+            raise RecoveryError("Recovered Pi database has unapplied changes; keep the hold.")
+    uri = database.resolve().as_uri() + "?mode=ro&immutable=1"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
         db.row_factory = sqlite3.Row
         rows = db.execute(
             "SELECT id,status,acted,approval_request_id FROM turns "

@@ -10,6 +10,7 @@ import os
 import sqlite3
 import sys
 import tarfile
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -192,3 +193,63 @@ def test_restore_cannot_change_its_source_snapshot(installed):
     with pytest.raises(recovery.RecoveryError, match="inside the snapshot"):
         recovery_restore.restore(snapshot, snapshot / "config/recovery", engine)
     assert recovery_snapshot.inventory(snapshot) == before
+
+
+def _restored_wal_pi_database(store: Path) -> Path:
+    """Pi's database as restore writes it: a backup() copy of a WAL database, without -wal/-shm."""
+    store.mkdir()
+    with closing(sqlite3.connect(store.parent / "live.db")) as db:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.executescript(
+            "CREATE TABLE turns(id TEXT, status TEXT, acted INTEGER, approval_request_id TEXT, "
+            "started_at REAL); INSERT INTO turns VALUES "
+            "('turn-open','running',0,NULL,1),('turn-done','complete',1,NULL,2);"
+        )
+        with closing(sqlite3.connect(store / "pi.db")) as copy:
+            db.backup(copy)
+    assert (store / "pi.db").read_bytes()[18:20] == b"\x02\x02"  # the header still says WAL
+    assert [path.name for path in store.iterdir()] == ["pi.db"]
+    return store / "pi.db"
+
+
+def test_restored_wal_pi_database_is_inspected_on_a_read_only_store(tmp_path):
+    # inspect-pi reads the restored Pi volume mounted read-only, where SQLite cannot create the
+    # -shm file a WAL database needs (the v0.6.0 "unable to open database file" restore failure).
+    store = tmp_path / "store"
+    path = _restored_wal_pi_database(store)
+    if os.name == "nt":  # Windows ignores directory mode bits: occupy the -shm name instead
+        (store / "pi.db-shm").mkdir()
+    else:
+        store.chmod(0o555)
+        if os.access(store, os.W_OK):
+            store.chmod(0o755)
+            pytest.skip("running as root: a mode-0555 directory still takes new files")
+    plain = path.resolve().as_uri() + "?mode=ro"
+    try:
+        # The cause: a plain read-only open fails here.
+        with (
+            pytest.raises(sqlite3.OperationalError),
+            closing(sqlite3.connect(plain, uri=True)) as db,
+        ):
+            db.execute("SELECT count(*) FROM turns").fetchone()
+        turns = recovery_data.unfinished_turns(path)
+    finally:
+        store.chmod(0o755)
+    assert turns == [
+        {
+            "id": "turn-open",
+            "status": "running",
+            "acted": 0,
+            "approval_request_id": None,
+            "recovery_disposition": "held_no_replay",
+        }
+    ]
+
+
+@pytest.mark.parametrize("suffix", ["-wal", "-journal"])
+def test_pi_inspection_refuses_changes_it_would_not_read(tmp_path, suffix):
+    # The read-only open reads pi.db alone; changes waiting in a sidecar would be missed.
+    path = _restored_wal_pi_database(tmp_path / "store")
+    Path(str(path) + suffix).write_bytes(b"pending changes")
+    with pytest.raises(recovery_data.RecoveryError, match="unapplied changes"):
+        recovery_data.unfinished_turns(path)
