@@ -292,6 +292,18 @@ def verify_vault(directory: Path, runtime: dict[str, str]) -> int:
     return len(encrypted)
 
 
+def verify_memory_key(directory: Path) -> dict:
+    """MemoryGate's runtime key must open the provider token captured beside it. An install that
+    never stored a hosted provider token has nothing to open (MemoryGate makes the key only when it
+    first stores one): verified, and `memory_provider_token_present` says there was none."""
+    from cryptography.fernet import Fernet
+
+    token = (directory / "runtime-token").read_text().strip()
+    if token:
+        Fernet((directory / "runtime-fernet.key").read_bytes().strip()).decrypt(token.encode())
+    return {"memory_provider_key_verified": True, "memory_provider_token_present": bool(token)}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -324,12 +336,7 @@ def main() -> None:
         runtime = json.loads(args.runtime.read_text())["toolgate"]
         print(json.dumps({"vault_values_verified": verify_vault(args.path, runtime)}))
     else:
-        from cryptography.fernet import Fernet
-
-        token = (args.path / "runtime-token").read_text().strip()
-        if token:
-            Fernet((args.path / "runtime-fernet.key").read_bytes().strip()).decrypt(token.encode())
-        print(json.dumps({"memory_provider_key_verified": bool(token)}))
+        print(json.dumps(verify_memory_key(args.path)))
 
 
 if __name__ == "__main__":
