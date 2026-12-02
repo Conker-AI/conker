@@ -305,10 +305,31 @@ class UbuntuTransport:
         shutil.copy2(self.compose_file, recovery / "compose.json")
         swap_in(staging, self.sources, recovery / "sources")  # sources/ exists at every instant
 
+    def _services(self) -> dict[str, dict]:
+        return json.loads(self.compose_file.read_text(encoding="utf-8")).get("services") or {}
+
     def _network_joiners(self) -> list[str]:
-        services = json.loads(self.compose_file.read_text(encoding="utf-8")).get("services", {})
         return sorted(
-            n for n, spec in services.items() if spec.get("network_mode", "").startswith("service:")
+            n
+            for n, spec in self._services().items()
+            if spec.get("network_mode", "").startswith("service:")
+        )
+
+    def _on_sources(self) -> list[str]:
+        """The services that run on sources/: built from it, or mounting a file from it. A data
+        service (Postgres, Qdrant, Ollama) runs a pinned image on state/ and is never one."""
+
+        def mounts_sources(volume: Any) -> bool:
+            source = volume.get("source") if isinstance(volume, dict) else str(volume)
+            source = source.split(":", 1)[0] if isinstance(source, str) else ""
+            return bool(source) and Path(os.path.normpath(self.root / source)).is_relative_to(
+                self.sources
+            )
+
+        return sorted(
+            name
+            for name, spec in self._services().items()
+            if "build" in spec or any(mounts_sources(v) for v in spec.get("volumes") or ())
         )
 
     def _start(self, what: str) -> None:
@@ -321,6 +342,16 @@ class UbuntuTransport:
         # Services in Pi's network cannot be stopped once Pi is recreated: remove them first.
         if joined := self._network_joiners():
             self._run(self._compose("rm", "-sf", *joined), f"stopping {', '.join(joined)}")
+        # Every container on sources/ is made again from the sources now in place, whether or not
+        # Compose sees a change: after a release that changed only scripts, Compose kept the old
+        # containers on images no longer tagged (0.6.55). Named, so no data service is touched;
+        # Pi's joiners, removed above, come back after Pi. `up` below starts everything else.
+        if own := self._on_sources():
+            self._run(
+                self._compose("up", "-d", "--force-recreate", "--no-deps", *own),
+                f"recreating the containers of {what}",
+                timeout=START_SECONDS,
+            )
         self._run(
             self._compose("up", "-d", "--remove-orphans"),
             f"starting {what}",
