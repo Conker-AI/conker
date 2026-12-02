@@ -6,6 +6,12 @@ which module versions a release pins.
 
 ## Unreleased
 
+## 0.6.58
+
+Beta build from main. Changes since the last tag:
+
+- fix: Claude sign-in review findings (update markers, odd relay outcome, restart race) (#471)
+
 ## 0.6.0
 
 - **The folded update card says "Updating to X.Y.Z...".** While an update runs, the card in the Inbox no longer loses its button in silence. (#391)
