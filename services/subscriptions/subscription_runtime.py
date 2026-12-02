@@ -7,7 +7,8 @@ Claude plan answers with the inference key, and ChatGPT answers go on to the hos
 
 `login`, `status` and `logout` are what `conker providers claude ...` runs in the container. Login
 is the CLI's own sign-in in the owner's terminal: Claude Code prints a link, the owner opens it on
-any device, signs in, and pastes the code the page shows back into the terminal. No token is
+any device, signs in, and pastes the code the page shows back into the terminal. `login-relay` is
+the same sign-in for Settings, where the host helper stands in for the terminal. No token is
 copied into or out of Conker.
 """
 
@@ -15,9 +16,12 @@ from __future__ import annotations
 
 import json
 import os
+import queue
+import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 PORT = 8070
@@ -111,6 +115,102 @@ def login():
     os.execve(str(claude), [str(claude), "auth", "login", "--claudeai"], variables)
 
 
+RELAY_SECONDS = 11 * 60  # the host helper ends a sign-in after 10 minutes; this is the backstop
+RELAY_OUTPUT = 262144
+RELAY_LINE = 4096
+
+
+def login_relay(
+    command: list[str] | None = None,
+    source=None,
+    emit=None,
+    popen: Callable[..., subprocess.Popen] = subprocess.Popen,
+    deadline: float = RELAY_SECONDS,
+) -> int:
+    """`login-relay`: Claude Code's own sign-in for Settings on a server (scripts/claude_signin.py).
+
+    The host helper talks to this over stdin and stdout, through `docker compose exec -T`. Claude
+    Code's output stays here: out go JSON lines only, {"event": "link", "url": ...} once, with the
+    link sign_in_link() accepts, then {"event": "end", "outcome": ...}. In comes one line, the
+    code the sign-in page showed, given to Claude Code once. The end of the input (the helper
+    canceled, timed out or went away) or the deadline stops Claude Code, so none is left behind.
+    """
+    from claude_link import sign_in_link
+    from native_claude import environment, stop_inference_process
+
+    home = prepare()
+    _, claude = paths()
+    source = source or sys.stdin.buffer
+
+    def say(value):
+        if emit:
+            return emit(value)
+        sys.stdout.write(json.dumps(value) + "\n")
+        sys.stdout.flush()
+
+    child = popen(
+        command or [str(claude), "auth", "login", "--claudeai"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        env=environment(home),
+        cwd=home,
+        start_new_session=os.name == "posix",
+    )
+    talk, hear = child.stdin, child.stdout  # both pipes, as asked for above
+    if talk is None or hear is None:
+        stop_inference_process(child)
+        return 1
+    events = queue.Queue()
+
+    def output():
+        total, found = 0, False
+        for line in iter(lambda: hear.readline(16384), b""):
+            total += len(line)
+            if not found and total <= RELAY_OUTPUT:
+                link = sign_in_link(line.decode(errors="replace"))
+                if link:
+                    found = True
+                    events.put(("link", link))
+        events.put(("exit", None))
+
+    def owner():
+        line = source.readline(RELAY_LINE)
+        if line.endswith(b"\n"):
+            events.put(("code", line))
+            while source.readline(RELAY_LINE):
+                pass  # only one code; the end of the input still cancels
+        events.put(("eof", None))
+
+    for work in (output, owner):
+        threading.Thread(target=work, daemon=True).start()
+    ends, sent, outcome = time.monotonic() + deadline, False, None
+    try:
+        while outcome is None:
+            try:
+                kind, value = events.get(timeout=max(0.0, ends - time.monotonic()))
+            except queue.Empty:
+                outcome = "expired"
+                break
+            if kind == "link":
+                say({"event": "link", "url": value})
+            elif kind == "code" and not sent:
+                sent = True
+                talk.write(value.rstrip(b"\r\n") + b"\n")
+                talk.flush()
+            elif kind == "eof":
+                outcome = "canceled"
+            elif kind == "exit":
+                child.wait(timeout=10)
+                outcome = "connected" if child.returncode == 0 and sent else "failed"
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        outcome = "failed"
+    finally:
+        stop_inference_process(child)
+    say({"event": "end", "outcome": outcome})
+    return 0 if outcome == "connected" else 1
+
+
 def account(operation: str) -> dict:
     """status or logout, through the same Claude Code wrapper the bridge uses."""
     from native_claude import Claude
@@ -124,13 +224,15 @@ def account(operation: str) -> dict:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 1 or argv[0] not in {"serve", "login", "status", "logout"}:
-        print("Use subscription_runtime.py serve|login|status|logout", file=sys.stderr)
+    if len(argv) != 1 or argv[0] not in {"serve", "login", "login-relay", "status", "logout"}:
+        print("Use subscription_runtime.py serve|login|login-relay|status|logout", file=sys.stderr)
         return 2
     if argv[0] == "serve":
         serve()
     elif argv[0] == "login":
         login()
+    elif argv[0] == "login-relay":
+        return login_relay()
     else:
         print(json.dumps(account(argv[0]), indent=2))
     return 0

@@ -85,8 +85,9 @@ export function describeGatewayOperation(operation: GatewayVerifiedOperation): G
   }
   else if (path === '/api/host/claude') {
     target = 'Official Claude Code on this Conker host'
-    title = body.operation === 'login' ? 'Sign in with Claude Code' : body.operation === 'logout' ? 'Disconnect Claude Code' : 'Cancel Claude Code sign-in'
-    details.push(body.operation === 'login' ? `Starts the unmodified Claude Code sign-in flow using ${body.billing === 'api' ? 'Claude Console billing' : 'your Claude subscription'}. Complete authorization on the provider’s page.` : body.operation === 'logout' ? 'Ends this Conker connection. Models using it need sign-in again.' : 'Stops the pending native sign-in process.')
+    title = body.operation === 'login' ? 'Sign in with Claude Code' : body.operation === 'logout' ? 'Disconnect Claude Code' : body.operation === 'code' ? 'Finish Claude Code sign-in' : 'Cancel Claude Code sign-in'
+    // The pasted code itself is never shown here.
+    details.push(body.operation === 'login' ? `Starts the unmodified Claude Code sign-in flow using ${body.billing === 'api' ? 'Claude Console billing' : 'your Claude subscription'}. Complete authorization on the provider’s page.` : body.operation === 'logout' ? 'Ends this Conker connection. Models using it need sign-in again.' : body.operation === 'code' ? 'Gives Claude Code the code from its sign-in page, once.' : 'Stops the pending native sign-in process.')
     details.push('Credentials stay with Claude Code on this host. This operation does not grant tools or select a model.')
   }
   else if (path === '/api/host/providers') {

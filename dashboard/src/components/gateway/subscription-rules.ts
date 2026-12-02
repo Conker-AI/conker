@@ -22,9 +22,12 @@ export const nativeClaudeConnectionRules = {
     if (!value.available) return false
     if (operation.operation === 'cancel') return value.loginState === 'pending' && value.loginId === operation.loginId
     if (operation.operation === 'logout') return value.connected
+    // One code, for the sign-in on screen, only while its server waits for it.
+    if (operation.operation === 'code') return value.codeEntry === true && value.loginState === 'pending' && value.loginId === operation.loginId
     return !value.connected && value.loginState !== 'pending'
   },
   accept(_previous: NativeClaudeStatus | null, next: NativeClaudeStatus): NativeClaudeStatus {
-    return { ...next, authorizationUrl: next.available && !next.connected && next.loginState === 'pending' && next.loginId ? next.authorizationUrl : null }
+    const pending = next.available && !next.connected && next.loginState === 'pending' && !!next.loginId
+    return { ...next, authorizationUrl: pending ? next.authorizationUrl : null, ...(next.codeEntry != null && { codeEntry: pending && next.codeEntry }) }
   },
 }

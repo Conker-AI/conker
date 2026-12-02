@@ -19,8 +19,8 @@ COPY services/subscriptions/subscription_runtime.py services/subscriptions/works
     services/subscriptions/chatgpt_relay.py services/subscriptions/inference_requests.py \
     services/subscriptions/native_claude.py services/subscriptions/native_claude_sessions.py \
     services/subscriptions/native_codex_sessions.py /app/
-# Shared with the host helper (scripts/provider_control.py), so these two have not moved yet.
-COPY scripts/chatgpt_provider.py scripts/plan_limits.py /app/
+# Shared with the host helper (its provider_control.py and claude_signin.py).
+COPY scripts/chatgpt_provider.py scripts/plan_limits.py scripts/claude_link.py /app/
 # The sign-in and Claude Code's own files live in /state, this service's folder; the image is
 # read-only. No self-update, telemetry or error reports leave the runtime.
 ENV HOME=/state/home \

@@ -25,7 +25,7 @@ const idle = { available: true, connected: false, connectionId: null, plan: null
 const pending = { ...idle, loginId: 'login_A', loginState: 'pending' }
 const code = { verificationUrl: 'https://auth.openai.com/codex/device', userCode: 'TEST-1234' }
 const connected = { ...idle, connected: true, connectionId: 'connection_' + 'a'.repeat(32), plan: 'plus', models: [{ id: 'test', name: 'Test' }] }
-const mocks = { react: {}, 'lucide-react': { ExternalLink: 'svg', LogIn: 'svg', RefreshCw: 'svg' }, 'react-router-dom': { Link: 'a' }, '@/components/ui/button': { Button: 'button' }, '@/components/design-system': { WorkspaceSection: 'section' }, './use-subscription-connection': {} }
+const mocks = { react: {}, 'lucide-react': { ExternalLink: 'svg', LogIn: 'svg', RefreshCw: 'svg' }, 'react-router-dom': { Link: 'a' }, '@/components/ui/button': { Button: 'button' }, '@/components/ui/input': { Input: 'input' }, '@/components/ui/label': { Label: 'label' }, '@/components/design-system': { WorkspaceSection: 'section' }, './use-subscription-connection': {} }
 const { chatGPTConnectionRules } = loader(mocks)('src/components/gateway/subscription-rules.ts')
 const { nativeClaudeConnectionRules } = loader(mocks)('src/components/gateway/subscription-rules.ts')
 const { createSubscriptionConnection } = loader()('src/components/gateway/subscription-connection.ts')
@@ -148,6 +148,7 @@ function componentHarness(provider) {
   return { render, reads, writes, catalogues, authStore,
     async settle() { await flush(); for (let index = 0; dirty; index++) { assert.ok(index < 12); render(); await flush() } },
     text: () => text(tree), button: label => walk(tree).find(node => node.type === 'button' && text(node) === label), code: () => walk(tree).find(node => node.props?.['aria-label'] === 'OpenAI device code'),
+    node: type => walk(tree).find(node => node.type === type),
     replace() { client = { [provider]: { ...service } }; render() }, restore() { client = original; render() },
     stop() { slots.forEach(slot => slot?.cleanup?.()); subscriptions.forEach(stop => stop()) },
   }
@@ -198,9 +199,46 @@ async function componentCases() {
       }
       h.stop(); assert.equal(timers.size, 0)
     }
+    await serverSignInCases()
   } finally {
     global.document = previous.document; global.window = previous.window; Object.defineProperty(global, 'navigator', { configurable: true, value: previous.navigator }); global.setTimeout = previous.setTimeout; global.clearTimeout = previous.clearTimeout
   }
+}
+// A server (codeEntry present) signs in by the code Claude's page shows; the browser never holds more.
+async function serverSignInCases() {
+  const state = 's'.repeat(43), link = 'https://claude.com/cai/oauth/authorize?response_type=code&state=' + state, code = 'synthetic-code#' + state
+  const idle = { available: true, connected: false, loginState: 'idle', loginId: null, authorizationUrl: null, models: [], runtime: 'Claude Code', credentialsIncluded: false, codeEntry: false, problem: null }
+  const waiting = { ...idle, loginState: 'pending', loginId: 'login_' + 'a'.repeat(32), authorizationUrl: link, codeEntry: true }
+  const h = componentHarness('claude')
+  h.render(); h.reads[0].resolve(idle); await h.settle()
+  assert.match(h.text(), /Not connected/); assert.equal(h.button('Use Claude Console'), undefined, 'a server offers only the plan')
+  assert.doesNotMatch(h.text(), /SSH|native Codex/)
+  h.button('Sign in with Claude subscription').props.onClick({ currentTarget: {} }); await h.settle()
+  assert.deepEqual(h.writes[0].operation, { operation: 'login', billing: 'subscription' })
+  h.writes[0].onDispatch(); h.writes[0].resolve(waiting); await h.settle()
+  assert.match(h.text(), /Waiting for the code/); assert.equal(h.button('Open Claude sign-in').props.render.props.href, link)
+  assert.equal(h.button('Continue sign-in'), undefined)
+  h.node('input').props.onChange({ target: { value: 'synthetic-code' } }); await h.settle()
+  h.node('form').props.onSubmit({ preventDefault() {} }); await h.settle()
+  assert.equal(h.writes.length, 1, 'a code without its state is never sent'); assert.match(h.text(), /including the part after/)
+  assert.equal(h.node('input').props['aria-invalid'], true)
+  h.node('input').props.onChange({ target: { value: '  ' + code + '\n' } }); await h.settle()
+  assert.doesNotMatch(h.text(), /including the part after/)
+  h.node('form').props.onSubmit({ preventDefault() {} }); await h.settle()
+  assert.deepEqual(h.writes[1].operation, { operation: 'code', loginId: waiting.loginId, code })
+  assert.equal(h.node('form'), undefined, 'no second code while the first is sent')
+  assert.equal(h.writes.length, 2)
+  h.writes[1].onDispatch(); h.writes[1].resolve({ ...idle, loginState: 'failed', problem: 'code_rejected' }); await h.settle()
+  assert.match(h.text(), /sign-in failed/); assert.match(h.text(), /didn’t accept that code/); assert.equal(h.node('form'), undefined)
+  assert.ok(!h.text().includes('synthetic-code'), 'the code is not shown again')
+  h.button('Refresh').props.onClick(); await h.settle(); h.reads[1].resolve({ ...idle, connected: true, loginState: 'complete', models: ['sonnet'] }); await h.settle()
+  assert.match(h.text(), /Connected/); assert.ok(h.button('Disconnect Claude Code')); assert.doesNotMatch(h.text(), /didn’t accept/)
+  h.button('Refresh').props.onClick(); await h.settle(); h.reads[2].resolve({ ...idle, available: false, problem: 'runtime_unavailable' }); await h.settle()
+  assert.equal(h.text().split('isn’t running on the server').length, 2, 'said once, with what to do'); assert.doesNotMatch(h.text(), /SSH/)
+  h.stop()
+  assert.equal(nativeClaudeConnectionRules.allowed(waiting, { operation: 'code', loginId: 'login_' + 'b'.repeat(32), code }), false)
+  assert.equal(nativeClaudeConnectionRules.allowed({ ...waiting, codeEntry: false }, { operation: 'code', loginId: waiting.loginId, code }), false)
+  assert.equal(nativeClaudeConnectionRules.accept(null, { ...waiting, connected: true }).codeEntry, false)
 }
 async function hiddenCodeAndFocusCases() {
   const h = controllerHarness(); h.reads[0].resolve(idle); await flush()
