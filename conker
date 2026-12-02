@@ -702,7 +702,7 @@ print("\n  Secret values are not included.\n")
 provider_claude() {
     local action=${1:-status} services
     case "$#:$action" in
-        0:status|1:status|1:login|1:logout) ;;
+        0:status|1:status|1:login|1:logout|1:login-relay) ;;  # login-relay: Settings, via the host helper
         *) printf 'Use conker providers claude status|login|logout.\n' >&2; exit 2 ;;
     esac
     if [ "$LAYOUT" = repository ]; then

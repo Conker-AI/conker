@@ -223,7 +223,7 @@ There are two ways to connect it, and they differ by layout:
 
 | Layout | Claude plan (subscription) | Anthropic API key (billed per request) |
 |---|---|---|
-| Source-built Ubuntu (`deploy/ubuntu`) | `conker providers claude login`, once | `conker providers set anthropic` |
+| Source-built Ubuntu (`deploy/ubuntu`) | Settings > Providers > Claude Code, or `conker providers claude login`, once | `conker providers set anthropic` |
 | Repository install (`./install.sh`) | `./install.sh --claude-plan`, once a release pins the image ([Claude plan runtime](reference/claude-plan-runtime.md)) | `conker providers set anthropic` |
 | Windows workspace (C) | Settings > Providers, or `python scripts/conker.py auth claude login`, after `workspace.py enhance` | Not wired |
 
@@ -239,11 +239,16 @@ conker providers claude login    # open the link it prints in any browser, sign 
 conker providers claude status   # "connected": true
 ```
 
+Or, with no SSH: Settings > Providers > Claude Code > **Sign in with Claude subscription**. The
+host helper runs the same `claude auth login` in the runtime (`conker providers claude
+login-relay`); the card shows Claude's sign-in link, you sign in on any device and paste the
+code the page shows into the card. Only that link and that one code pass through the browser;
+the code is sent once, and only if it was made for that link. A sign-in waits 10 minutes for its
+code, one runs at a time, and none starts during an update, backup or recovery.
+
 Then choose a Claude model (`sonnet`, `opus` or `haiku` under Claude Code) for each role in
-Settings > Models > Model roles. `conker providers claude logout` signs out. Signing in happens
-only in the terminal: the server cannot receive the browser's sign-in callback, and the
-Settings sign-in button stays unavailable on the server until the Gateway can reach this
-runtime. No token is copied in or out.
+Settings > Models > Model roles. `conker providers claude logout` (or **Disconnect** in the card)
+signs out. No token is copied in or out.
 
 **API key, both server layouts.** `conker providers set anthropic`, then `verify` and
 `activate`; Pi answers only after `conker providers spending on` (until then: "paid models are

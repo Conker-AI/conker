@@ -1,7 +1,7 @@
 """Private Unix-socket bridge to the same host operations as conker CLI: the host helper.
 
-Provider credentials, the ChatGPT sign-in and the fixed server actions of scripts/host_ops.py
-(ADR-0014). No TCP listener, shell command input, environment editor, or secret read route.
+Provider credentials, the ChatGPT and Claude plan sign-ins (scripts/claude_signin.py) and the
+fixed server actions of scripts/host_ops.py (ADR-0014). No TCP listener, shell command input, environment editor, or secret read route.
 Only the authenticated gateway mounts this socket directory.
 """
 
@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import cast
 
-from scripts import helper_restart, host_ops
+from scripts import claude_signin, helper_restart, host_ops
 from scripts.chatgpt_provider import (
     ChatGPTControl,
     ChatGPTError,
@@ -197,7 +197,7 @@ class ProviderControl:
         return self.status()
 
 
-def handler(control: ProviderControl, chatgpt=None, host=None):
+def handler(control: ProviderControl, chatgpt=None, host=None, claude=None):
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -218,6 +218,8 @@ def handler(control: ProviderControl, chatgpt=None, host=None):
         def do_GET(self):
             if self.path.startswith("/host/"):
                 return self.respond(*host_ops.route(host, "GET", self.path, None))
+            if self.path == "/claude" and claude:
+                return self.respond(*claude_signin.route(claude, "GET", None))
             if self.path == "/chatgpt" and chatgpt:
                 return self.respond(200, chatgpt.status())
             if self.path == "/chatgpt/limits" and chatgpt:
@@ -230,12 +232,18 @@ def handler(control: ProviderControl, chatgpt=None, host=None):
                 self.respond(503, {"error": "provider_control_unavailable"})
 
         def do_POST(self):
-            if self.path not in {
-                "/providers",
-                "/chatgpt",
-                "/host/ops",
-                "/host/read",
-            } or (self.path == "/chatgpt" and not chatgpt):
+            if (
+                self.path
+                not in {
+                    "/providers",
+                    "/chatgpt",
+                    "/host/ops",
+                    "/host/read",
+                    "/claude",
+                }
+                or (self.path == "/chatgpt" and not chatgpt)
+                or (self.path == "/claude" and not claude)
+            ):
                 return self.respond(404, {"error": "unsupported_operation"})
             length = self.headers.get("Content-Length", "")
             if (
@@ -250,6 +258,8 @@ def handler(control: ProviderControl, chatgpt=None, host=None):
                 value = json.loads(self.rfile.read(int(length)).decode("utf-8"))
                 if self.path.startswith("/host/"):
                     return self.respond(*host_ops.route(host, "POST", self.path, value))
+                if self.path == "/claude":
+                    return self.respond(*claude_signin.route(claude, "POST", value))
                 result = (
                     cast(ChatGPTControl, chatgpt).apply(value)
                     if self.path == "/chatgpt"
@@ -429,6 +439,7 @@ def main():
     state = args.root / ("state" if args.layout == "ubuntu" else ".conker")
     chatgpt = ChatGPTControl(state, args.codex or Path.home() / "conker-model-runtime/bin/codex")
     inference_socket = state / "chatgpt-inference/inference.sock"
+    claude = claude_signin.ClaudeSignIn(args.root, args.source, args.layout)
     private_socket(inference_socket)
     inference_server = ThreadedUnixServer(str(inference_socket), inference_handler(chatgpt))
     inference_socket.chmod(0o600)
@@ -440,9 +451,14 @@ def main():
 
     def idle() -> bool:
         lock_path = host.lock_path if host else None
-        return helper_restart.quiet(inference_server, lock_path, state / "update", held)
+        # A restart would end the owner's Claude sign-in midway.
+        return helper_restart.quiet(
+            inference_server, lock_path, state / "update", held, claude.busy
+        )
 
-    with socketserver.UnixStreamServer(str(args.socket), handler(control, chatgpt, host)) as server:
+    with socketserver.UnixStreamServer(
+        str(args.socket), handler(control, chatgpt, host, claude)
+    ) as server:
         args.socket.chmod(0o600)
 
         def stop() -> None:

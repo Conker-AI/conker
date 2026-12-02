@@ -21,6 +21,7 @@ on:
       - "services/subscriptions/**"
       - "scripts/chatgpt_provider.py"
       - "scripts/plan_limits.py"
+      - "scripts/claude_link.py"
 
 permissions:
   contents: read

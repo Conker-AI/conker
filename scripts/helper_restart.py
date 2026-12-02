@@ -66,10 +66,19 @@ class Pausable(Protocol):
     def resume(self) -> None: ...
 
 
-def quiet(answers: Pausable, lock_path: Path | None, updates: Path, held: list) -> bool:
-    """The helper's idle check: no ChatGPT answer streams (new ones are refused while it looks,
-    and from then on when quiet), no `conker update` from a shell holds update.lock, and the
-    action lock is free (then kept in `held`, so no action starts before the exit)."""
+def quiet(
+    answers: Pausable,
+    lock_path: Path | None,
+    updates: Path,
+    held: list,
+    signing_in: Callable[[], bool] = lambda: False,
+) -> bool:
+    """The helper's idle check: no Claude sign-in waits for the owner's code, no ChatGPT answer
+    streams (new ones are refused while it looks, and from then on when quiet), no `conker update`
+    from a shell holds update.lock, and the action lock is free (then kept in `held`, so no action
+    starts before the exit)."""
+    if signing_in():
+        return False
     claim: OperationLock | bool = False
     try:
         if answers.pause() == 0:

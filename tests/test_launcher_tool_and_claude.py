@@ -108,6 +108,17 @@ def test_claude_login_needs_the_owners_terminal(ubuntu_cli):
     assert "exec" not in ubuntu_cli.docker_log.read_text(encoding="utf-8")
 
 
+def test_settings_sign_in_runs_the_relay_in_the_runtime_without_a_terminal(ubuntu_cli):
+    # The host helper (scripts/claude_signin.py) has no terminal: it talks over stdin and stdout.
+    ubuntu_cli.environment["FAKE_SERVICES"] = "pi gateway subscriptions"
+
+    result = ubuntu_cli("providers", "claude", "login-relay")
+
+    assert result.returncode == 0, result.stderr
+    log = ubuntu_cli.docker_log.read_text(encoding="utf-8")
+    assert "exec -T subscriptions python /app/subscription_runtime.py login-relay" in log
+
+
 def test_claude_sign_in_says_when_the_deployment_has_no_runtime(ubuntu_cli):
     result = ubuntu_cli("providers", "claude", "status")
 
@@ -120,6 +131,7 @@ def test_claude_sign_in_rejects_unknown_operations(ubuntu_cli):
     for arguments in (
         ("providers", "claude", "export"),
         ("providers", "claude", "login", "x"),
+        ("providers", "claude", "login-relay", "x"),
     ):
         assert ubuntu_cli(*arguments).returncode == 2
     assert not ubuntu_cli.docker_log.exists()

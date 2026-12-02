@@ -11,7 +11,9 @@ sends ChatGPT answers through it, and they go on unchanged to the host's ChatGPT
 | Source-built Ubuntu (`deploy/ubuntu`) | Built from the reviewed source export | `prepare.py` adds it |
 | Repository install (`./install.sh`) | The published image `ghcr.io/conker-ai/subscriptions`, pinned by digest in `versions.env` | `./install.sh --claude-plan`, once the release pins the image |
 
-Ubuntu layout steps: [Running Conker](../4-running.md#connect-claude).
+Ubuntu layout steps: [Running Conker](../4-running.md#connect-claude). Settings can sign in too,
+with no SSH: the host helper (`scripts/claude_signin.py`) runs `subscription_runtime.py
+login-relay`, which passes on only Claude's sign-in link and the one code pasted back.
 
 ## Repository install
 

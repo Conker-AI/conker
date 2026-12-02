@@ -95,6 +95,24 @@ async function main() {
     await assert.rejects(native.apply(invalid), error => error.kind === 'validation')
     assert.equal(nativeCalls.length, before)
   }
+  // A server signs in by the code its sign-in page shows: sent once, for the exact sign-in.
+  const state = 's'.repeat(43), link = 'https://claude.com/cai/oauth/authorize?response_type=code&state=' + state
+  nativeResponse = { ...nativeIdle, loginState: 'pending', loginId, authorizationUrl: link, codeEntry: true, problem: null }
+  const pasted = { operation: 'code', loginId, code: 'synthetic-code#' + state }
+  assert.equal((await native.apply(pasted)).codeEntry, true)
+  assert.deepEqual(nativeCalls.at(-1)[1].body, pasted)
+  for (const invalid of [{ operation: 'code', loginId }, { ...pasted, loginId: 'invalid' }, { ...pasted, code: 'no-state' }, { ...pasted, code: ' ' + pasted.code }, { ...pasted, code: pasted.code + '#x' }, { ...pasted, code: 'c'.repeat(513) + '#' + state }, { ...pasted, billing: 'subscription' }]) {
+    const before = nativeCalls.length
+    await assert.rejects(native.apply(invalid), error => error.kind === 'validation')
+    assert.equal(nativeCalls.length, before, 'a malformed code never leaves the browser')
+  }
+  nativeResponse = { ...nativeIdle, codeEntry: false, problem: 'code_rejected', loginState: 'failed' }
+  assert.equal((await native.status()).problem, 'code_rejected')
+  for (const malformed of [{ ...nativeResponse, codeEntry: true }, { ...nativeResponse, problem: 'private detail' }, { ...nativeIdle, loginState: 'pending', loginId, authorizationUrl: null, codeEntry: true }]) {
+    nativeResponse = malformed
+    await assert.rejects(native.status(), error => error.kind === 'invalid-response')
+  }
+  nativeResponse = { ...nativeIdle, loginState: 'pending', loginId }
   for (const malformed of [{ ...nativeResponse, loginId: null }, { ...nativeResponse, loginId: 'invalid' }, { ...nativeIdle, loginId }, { ...nativeIdle, privateToken: 'PRIVATE' }]) {
     nativeResponse = malformed
     await assert.rejects(native.status(), error => error.kind === 'invalid-response')

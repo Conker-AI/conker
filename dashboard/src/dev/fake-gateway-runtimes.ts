@@ -64,7 +64,40 @@ export function createFakeRuntimes(fail: (status: number) => never) {
         }
       : { ...common, runtime: 'Claude Code', models: [], authorizationUrl: loginId ? 'https://claude.ai/oauth/authorize' : null }
   }
+  // A server's Claude sign-in (host helper): link, then the pasted code. Scenarios: idle, busy, down.
+  let claudeServer: Json = {}
+  function claudeOnServer(method: 'GET' | 'POST' | 'PUT', options: Request): Json {
+    const scenario = globalThis.sessionStorage.getItem('conker-fake-claude-server')
+    const loginId = `login_${'c'.repeat(32)}`
+    const base = {
+      available: scenario !== 'down',
+      connected: false,
+      loginState: 'idle',
+      loginId: null,
+      authorizationUrl: null,
+      credentialsIncluded: false,
+      runtime: 'Claude Code',
+      models: [],
+      codeEntry: false,
+      problem: scenario === 'down' ? 'runtime_unavailable' : null,
+    }
+    const operation = method === 'POST' ? options.body?.operation : null
+    if (operation) options.onDispatch?.()
+    if (operation === 'login' && scenario === 'busy') return { ...base, problem: 'server_busy' }
+    if (operation === 'login')
+      claudeServer = {
+        loginState: 'pending',
+        loginId,
+        codeEntry: true,
+        authorizationUrl: `https://claude.com/cai/oauth/authorize?code=true&response_type=code&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&code_challenge=preview&code_challenge_method=S256&state=${'p'.repeat(43)}`,
+      }
+    else if (operation === 'code') claudeServer = String(options.body?.code).startsWith('wrong') ? { loginState: 'failed', problem: 'code_rejected' } : { loginState: 'complete', connected: true, models: ['sonnet', 'opus', 'haiku'] }
+    else if (operation === 'cancel') claudeServer = { loginState: 'canceled' }
+    else if (operation === 'logout') claudeServer = {}
+    return { ...base, ...claudeServer }
+  }
   return function handle(path: string, method: 'GET' | 'POST' | 'PUT', options: Request): Json | Promise<Json> | undefined {
+    if (path === '/api/host/claude' && globalThis.sessionStorage?.getItem('conker-fake-claude-server')) return claudeOnServer(method, options)
     if ((path === '/api/host/chatgpt' || path === '/api/host/claude') && globalThis.sessionStorage?.getItem('conker-fake-subscription')) return subscription(path, method, options)
     if (path.startsWith('/api/host/codex/sessions')) {
       const scenario = globalThis.sessionStorage?.getItem('conker-fake-codex-sessions'),

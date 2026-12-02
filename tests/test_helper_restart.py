@@ -161,6 +161,15 @@ def test_a_streaming_answer_is_not_quiet_and_answers_resume(tmp_path):
     assert not answers.paused and held == []
 
 
+def test_a_claude_sign_in_waiting_for_its_code_is_not_quiet(tmp_path):
+    answers, held = Answers(), []
+    lock = tmp_path / "operation.lock"
+    assert not helper_restart.quiet(answers, lock, tmp_path / "update", held, lambda: True)
+    assert not answers.paused and held == []
+    assert helper_restart.quiet(answers, lock, tmp_path / "update", held, lambda: False)
+    held[0].release()
+
+
 def test_an_update_from_a_shell_is_not_quiet(tmp_path, monkeypatch):
     updates = tmp_path / "update"
     monkeypatch.setattr(helper_restart, "update_running", lambda directory: directory == updates)

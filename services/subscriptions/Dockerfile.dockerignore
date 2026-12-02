@@ -11,3 +11,4 @@
 !services/subscriptions/native_claude_sessions.py
 !services/subscriptions/native_codex_sessions.py
 !scripts/plan_limits.py
+!scripts/claude_link.py
