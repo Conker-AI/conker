@@ -33,7 +33,7 @@ LOCAL = LINK.replace(
     "http%3A%2F%2Flocalhost%3A45454%2Fcallback",
 )
 CODE = "synthetic-authorization-code_0123456789#" + STATE
-SECRET = "sk-ant-oat01-SYNTHETIC-NEVER-LEAVES"
+SECRET = "synthetic-credential-NEVER-LEAVES"
 
 # `conker providers claude login-relay`, as the runtime's relay answers on stdout.
 FAKE_RELAY = r"""

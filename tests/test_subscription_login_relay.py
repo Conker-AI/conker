@@ -29,7 +29,7 @@ LINK = (
     f"&state={STATE}"
 )
 CODE = b"synthetic-code#" + STATE.encode()
-SECRET = "sk-ant-oat01-SYNTHETIC-STAYS-IN-THE-RUNTIME"
+SECRET = "synthetic-credential-STAYS-IN-THE-RUNTIME"
 
 FAKE_CLAUDE = r"""
 import json, os, sys, time
