@@ -14,8 +14,9 @@ the next run:
 4. apply code: compose.json is copied to recovery/pre-update-STAMP, the staged sources trade
    places with sources/ in one step (scripts/update_swap.py, so a power cut never leaves sources/
    missing) and the old ones move into that folder;
-5. apply services: prepare.py with the installed origin and agent workspaces, build, start, and the
-   refreshed launcher;
+5. apply services: prepare.py with the installed origin and agent workspaces, build, every
+   container that runs on sources/ recreated (never a data service), start, and the refreshed
+   launcher;
 6. verify: `conker status --strict` until every service answers.
 
 A failure after step 4 puts the old sources and compose.json back, builds and starts them and

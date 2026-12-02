@@ -129,6 +129,8 @@ def test_an_update_stages_snapshots_swaps_and_is_reported_applied(deployment):
     backup = next(i for i, line in enumerate(order) if " backup " in line)
     build = next(i for i, line in enumerate(order) if "compose" in line and line.endswith("build"))
     assert backup < build  # the snapshot comes before anything running changes
+    # No service is built from sources here, and a bare --force-recreate would recreate them all.
+    assert not any("--force-recreate" in call for call in host.calls)
     [receipt] = receipts(deployment)
     assert receipt["target"] == "0.2.0"
     assert receipt["protection"] == {
@@ -159,6 +161,126 @@ def test_services_in_pis_network_are_removed_before_the_stack_comes_up(deploymen
     )
     up = next(i for i, line in enumerate(order) if line.endswith("up -d --remove-orphans"))
     assert remove < up
+
+
+# What prepare.py writes, cut down: data and third-party services run a pinned image, Conker's own
+# are built from sources/ (two of them join Pi's network), and SearXNG reads its settings there.
+SERVICES = {
+    "postgres": {"image": "postgres@sha256:" + "b" * 64, "volumes": ["./state/postgres:/data"]},
+    "qdrant": {"image": "qdrant@sha256:" + "c" * 64, "volumes": ["./state/qdrant:/storage"]},
+    "searxng": {
+        "image": "searxng@sha256:" + "d" * 64,
+        "volumes": ["./sources/companion/deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro"],
+    },
+    "owner-terminal": {
+        "image": "terminal@sha256:" + "e" * 64,
+        "volumes": [
+            {"type": "volume", "source": "terminal_control", "target": "/run/conker-terminal"},
+            {"type": "bind", "source": "/srv/workspace", "target": "/workspace"},
+        ],
+    },
+    "pi": {"build": {"context": "./sources/pi"}, "volumes": ["./state/pi:/data"]},
+    "toolgate": {"build": {"context": "./sources/toolgate"}},
+    "decisions": {"build": {"context": "./sources/decisions"}, "network_mode": "service:pi"},
+    "subscriptions": {"build": {"context": "./sources/companion"}, "network_mode": "service:pi"},
+}
+RECREATE = ["up", "-d", "--force-recreate", "--no-deps"]
+ON_SOURCES = ["decisions", "pi", "searxng", "subscriptions", "toolgate"]
+
+
+class Recreating(Host):
+    """Notes which release's sources were in place at each forced recreation."""
+
+    def __init__(self, root: Path, answers: dict[str, bool]):
+        super().__init__(root, answers)
+        compose = json.loads((root / "compose.json").read_text(encoding="utf-8"))
+        compose["services"] = SERVICES
+        (root / "compose.json").write_text(json.dumps(compose), encoding="utf-8")
+        self.recreated: list[tuple[str, list[str]]] = []
+
+    def run(self, argv, *, cwd, env, timeout):
+        if "--force-recreate" in argv:
+            self.recreated.append((self.running(), argv[argv.index("up") :]))
+        return super().run(argv, cwd=cwd, env=env, timeout=timeout)
+
+
+def test_an_update_recreates_every_service_on_sources_and_no_data_service(deployment):
+    # A release that changes only scripts builds images Compose may not see as changed: the
+    # containers would go on running the old, now untagged images (0.6.55, 2026-12-02).
+    host = Recreating(deployment, {"0.2.0": True})
+    assert update(deployment, host)[1].run()["status"] == "applied"
+    assert host.recreated == [("0.2.0", RECREATE + ON_SOURCES)]  # never postgres or qdrant
+    order = [" ".join(call) for call in host.calls]
+    build = next(i for i, line in enumerate(order) if "compose" in line and line.endswith("build"))
+    joiners = next(
+        i for i, line in enumerate(order) if line.endswith("rm -sf decisions subscriptions")
+    )
+    recreate = next(i for i, line in enumerate(order) if "--force-recreate" in line)
+    rest = next(i for i, line in enumerate(order) if line.endswith("up -d --remove-orphans"))
+    health = next(i for i, line in enumerate(order) if line.endswith("status --strict"))
+    # Pi's joiners are gone before Pi is recreated, and come back with it; the health check
+    # sees the recreated containers.
+    assert build < joiners < recreate < rest < health
+
+
+def test_a_rollback_recreates_the_services_on_the_sources_from_before(deployment):
+    host = Recreating(deployment, {"0.1.0": True, "0.2.0": False})
+    with pytest.raises(UpdateError, match="prior release was restored"):
+        update(deployment, host)[1].run()
+    assert host.recreated == [("0.2.0", RECREATE + ON_SOURCES), ("0.1.0", RECREATE + ON_SOURCES)]
+    assert [receipt["status"] for receipt in receipts(deployment)] == ["rolled_back"]
+
+
+@pytest.mark.parametrize(
+    "volume",
+    ["./sources/../state/postgres:/data", "./sources-old/x:/x", {"type": "tmpfs"}, 7],
+)
+def test_only_a_mount_from_sources_makes_a_data_service_recreated(deployment, volume):
+    compose = {"services": {"postgres": {"image": "postgres", "volumes": [volume]}}}
+    (deployment / "compose.json").write_text(json.dumps(compose), encoding="utf-8")
+    assert UbuntuTransport(deployment, "0.2.0")._on_sources() == []
+
+
+def failing_recreation_on(host: Recreating, version: str, failure) -> None:
+    """The forced recreation on `version`'s sources fails with `failure` (an exit code or a cut)."""
+    run = host.run
+
+    def recreate(argv, **kwargs):
+        if "--force-recreate" in argv and host.running() == version:
+            if isinstance(failure, int):
+                return failure
+            raise failure
+        return run(argv, **kwargs)
+
+    host.run = recreate  # type: ignore[method-assign]
+
+
+def test_a_failed_recreation_rolls_back(deployment):
+    host = Recreating(deployment, {"0.1.0": True, "0.2.0": True})
+    failing_recreation_on(host, "0.2.0", 1)
+    with pytest.raises(UpdateError, match="prior release was restored"):
+        update(deployment, host)[1].run()
+    assert host.running() == "0.1.0"
+    assert host.recreated == [("0.1.0", RECREATE + ON_SOURCES)]
+    [receipt] = receipts(deployment)
+    assert receipt["reason"] == "candidate failed: recreating the containers of Conker 0.2.0 failed"
+
+
+def test_an_update_cut_off_while_recreating_is_recovered_onto_the_old_containers(deployment):
+    class Cut(BaseException):  # a power cut: nothing after it runs, the saved phase stays
+        pass
+
+    host = Recreating(deployment, {"0.1.0": True})
+    failing_recreation_on(host, "0.2.0", Cut())
+    with pytest.raises(Cut):
+        update(deployment, host)[1].run()
+
+    def transport(root, target):
+        return UbuntuTransport(root, target, run=host.run, fetch=host.fetch, home=root.parent)
+
+    assert "back on the version it had" in update_ubuntu.recover(deployment, transport)
+    assert host.running() == "0.1.0"
+    assert host.recreated == [("0.1.0", RECREATE + ON_SOURCES)]
 
 
 def test_a_failed_health_check_rolls_back_and_the_inbox_hears_why(deployment):
