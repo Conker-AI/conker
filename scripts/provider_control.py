@@ -451,10 +451,8 @@ def main():
 
     def idle() -> bool:
         lock_path = host.lock_path if host else None
-        # A restart would end the owner's Claude sign-in midway.
-        return helper_restart.quiet(
-            inference_server, lock_path, state / "update", held, claude.busy
-        )
+        # A restart would end the owner's Claude sign-in midway: none may wait, or start once quiet.
+        return helper_restart.quiet(inference_server, lock_path, state / "update", held, claude)
 
     with socketserver.UnixStreamServer(
         str(args.socket), handler(control, chatgpt, host, claude)

@@ -161,13 +161,36 @@ def test_a_streaming_answer_is_not_quiet_and_answers_resume(tmp_path):
     assert not answers.paused and held == []
 
 
+class SignIn:
+    """scripts/claude_signin.py's close() and reopen(): closed, it refuses new sign-ins."""
+
+    def __init__(self, waiting=False):
+        self.waiting, self.closed = waiting, False
+
+    def close(self):
+        self.closed = self.closed or not self.waiting
+        return not self.waiting
+
+    def reopen(self):
+        self.closed = False
+
+
 def test_a_claude_sign_in_waiting_for_its_code_is_not_quiet(tmp_path):
     answers, held = Answers(), []
     lock = tmp_path / "operation.lock"
-    assert not helper_restart.quiet(answers, lock, tmp_path / "update", held, lambda: True)
+    assert not helper_restart.quiet(answers, lock, tmp_path / "update", held, SignIn(True))
     assert not answers.paused and held == []
-    assert helper_restart.quiet(answers, lock, tmp_path / "update", held, lambda: False)
+    sign_in = SignIn()
+    assert helper_restart.quiet(answers, lock, tmp_path / "update", held, sign_in)
+    assert sign_in.closed  # no new sign-in starts before the exit
     held[0].release()
+
+
+def test_a_check_that_fails_after_closing_sign_ins_reopens_them(tmp_path):
+    sign_in, held = SignIn(), []
+    lock = tmp_path / "operation.lock"
+    assert not helper_restart.quiet(Answers(streaming=1), lock, tmp_path / "update", held, sign_in)
+    assert not sign_in.closed and held == []
 
 
 def test_an_update_from_a_shell_is_not_quiet(tmp_path, monkeypatch):
@@ -186,10 +209,10 @@ def test_a_failing_quiet_check_resumes_answers(tmp_path, monkeypatch):
         raise OSError("unreadable lock")
 
     monkeypatch.setattr(helper_restart, "update_running", broken)
-    answers = Answers()
+    answers, sign_in = Answers(), SignIn()
     with pytest.raises(OSError):
-        helper_restart.quiet(answers, None, tmp_path / "update", [])
-    assert not answers.paused
+        helper_restart.quiet(answers, None, tmp_path / "update", [], sign_in)
+    assert not answers.paused and not sign_in.closed
 
 
 @pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="needs Unix sockets")

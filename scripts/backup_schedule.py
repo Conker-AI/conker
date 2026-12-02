@@ -289,9 +289,14 @@ def update_busy(*checkouts: Path) -> bool:
     update.lock counts: one its holder left behind (a reboot, a killed process) blocks nothing."""
     for checkout in dict.fromkeys(checkouts):
         for directory in (update_directory(checkout), checkout / "state" / "update"):
-            if directory and any(_marked(directory, name) for name in UPDATE_MARKERS):
+            if directory and update_marked(directory):
                 return True
     return False
+
+
+def update_marked(directory: Path) -> bool:
+    """An update runs (a live update.lock), was cut off (active.json) or is held in `directory`."""
+    return any(_marked(directory, name) for name in UPDATE_MARKERS)
 
 
 def _marked(directory: Path, name: str) -> bool:

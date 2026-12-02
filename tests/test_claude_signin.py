@@ -18,8 +18,10 @@ from pathlib import Path
 
 import pytest
 
+from scripts import claude_signin, helper_restart, update_core
+from scripts.backup_schedule import UPDATE_MARKERS
 from scripts.claude_link import code_matches, link_state, sign_in_link
-from scripts.claude_signin import ClaudeSignIn, ClaudeSignInError, route
+from scripts.claude_signin import ClaudeSignIn, ClaudeSignInError, relay_event, route
 
 STATE = "s" * 43
 LINK = (
@@ -56,6 +58,9 @@ if mode == "bad-link":
 emit({"event": "link", "url": os.environ["FAKE_LINK"]})
 if mode == "early":  # says connected before any code was given
     emit({"event": "end", "outcome": "connected"})
+    sys.exit(0)
+if mode == "odd-end":  # an outcome that is not a string
+    emit({"event": "end", "outcome": ["connected"]})
     sys.exit(0)
 line = sys.stdin.readline()
 with log.open("a", encoding="utf-8") as handle:
@@ -124,11 +129,11 @@ def signin(tmp_path, monkeypatch):
         started.append((argv, process))
         return process
 
-    def make(**options):
+    def make(layout="ubuntu", **options):
         made = Harness(
             root,
             root / "sources/companion",
-            "ubuntu",
+            layout,
             command=lambda *arguments: [sys.executable, "-I", str(fake), *arguments],
             reader=runtime,
             popen=popen,
@@ -360,6 +365,85 @@ def test_a_held_server_starts_no_sign_in(signin, hold):
     refused = signin.apply({"operation": "login"})
     assert refused["loginState"] == "idle" and refused["problem"] == "server_busy"
     assert signin.started == [] and signin.status()["problem"] is None
+
+
+@pytest.mark.parametrize("marker", UPDATE_MARKERS)
+@pytest.mark.parametrize("layout", ["ubuntu", "repository"])
+def test_an_update_running_checking_or_held_starts_no_sign_in(signin, layout, marker):
+    # Where each layout's updater keeps its markers: scripts/update_ubuntu.py in state/update,
+    # scripts/update.py in the checkout's git path conker-update.
+    if layout == "repository":
+        subprocess.run(["git", "init", "-q", str(signin.root)], check=True, capture_output=True)
+    signin = signin.make(layout=layout)
+    directory = signin.root / ("state/update" if layout == "ubuntu" else ".git/conker-update")
+    directory.mkdir(parents=True, exist_ok=True)
+    live = update_core._token() + "\n" if marker == "update.lock" else "{}\n"
+    (directory / marker).write_text(live, encoding="ascii")
+    refused = signin.apply({"operation": "login"})
+    assert refused["loginState"] == "idle" and refused["problem"] == "server_busy"
+    assert signin.started == []
+
+
+def test_a_checkout_whose_update_folder_cannot_be_found_is_held(signin):
+    signin = signin.make(layout="repository")  # not a git checkout: git cannot say where it is
+    refused = signin.apply({"operation": "login"})
+    assert refused["loginState"] == "idle" and refused["problem"] == "server_busy"
+    assert signin.started == []
+
+
+def test_an_outcome_that_is_not_a_string_ends_the_sign_in_as_failed(signin, monkeypatch):
+    for odd in (b'{"event": "end", "outcome": ["connected"]}', b'{"event": "end", "outcome": {}}'):
+        assert relay_event(odd) is None
+    monkeypatch.setenv("FAKE_MODE", "odd-end")
+    signin.apply({"operation": "login"})
+    assert wait_until(lambda: not signin.busy())
+    status = signin.status()
+    assert status["loginState"] == "failed" and status["problem"] == "sign_in_failed"
+
+
+def test_a_watch_that_breaks_ends_the_sign_in_as_failed(signin, monkeypatch):
+    def breaks(line):
+        event = relay_event(line)
+        if event and event[0] == "end":
+            raise RuntimeError("unexpected")
+        return event
+
+    monkeypatch.setattr(claude_signin, "relay_event", breaks)
+    monkeypatch.setenv("FAKE_MODE", "early")
+    signin.apply({"operation": "login"})
+    assert wait_until(lambda: not signin.busy())  # a new sign-in and the helper restart may go on
+    status = signin.status()
+    assert status["loginState"] == "failed" and status["problem"] == "sign_in_failed"
+    _argv, process = signin.started[-1]
+    assert process.wait(timeout=10) is not None
+
+
+class Answers:
+    def __init__(self, streaming=0):
+        self.streaming = streaming
+
+    def pause(self):
+        return self.streaming
+
+    def resume(self):
+        pass
+
+
+def test_no_sign_in_starts_once_the_helper_is_quiet_for_its_restart(signin, tmp_path):
+    held = []
+    assert helper_restart.quiet(Answers(), None, tmp_path / "update", held, signin)
+    refused = signin.apply({"operation": "login"})
+    assert refused["loginState"] == "idle" and refused["problem"] == "server_busy"
+    assert signin.started == []
+
+
+def test_a_restart_check_that_fails_lets_sign_ins_start_again(signin, tmp_path):
+    held = []
+    assert not helper_restart.quiet(Answers(streaming=1), None, tmp_path / "update", held, signin)
+    assert signin.apply({"operation": "login"})["loginState"] == "pending"
+    # One starting or waiting for its code keeps the helper from restarting.
+    assert not helper_restart.quiet(Answers(), None, tmp_path / "update", held, signin)
+    assert held == []
 
 
 def test_connected_offers_only_disconnect(signin):

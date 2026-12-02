@@ -5,8 +5,9 @@ sources under it (`conker update --to`, or a repository's fast-forward), so with
 would go on running the old code, and restarting it from inside the update would kill the update.
 So the helper watches its own code: a fingerprint of its scripts and launcher, taken at start and
 again every minute. When it changes, the helper waits until nothing runs (no server action holds
-the action lock, no update started from a shell holds update.lock, no ChatGPT answer is
-streaming), keeps the lock and refuses new answers so nothing new starts, stops serving and exits
+the action lock, no update started from a shell holds update.lock, no ChatGPT answer is streaming,
+no Claude sign-in waits), keeps the lock and refuses new answers and sign-ins so nothing new
+starts, stops serving and exits
 with RESTART_EXIT. Its systemd unit has Restart=on-failure, so it comes back on
 the new code. A source folder that is missing or half there (an update mid-swap) never counts as a
 change.
@@ -66,18 +67,23 @@ class Pausable(Protocol):
     def resume(self) -> None: ...
 
 
+class Closable(Protocol):
+    def close(self) -> bool: ...
+    def reopen(self) -> None: ...
+
+
 def quiet(
     answers: Pausable,
     lock_path: Path | None,
     updates: Path,
     held: list,
-    signing_in: Callable[[], bool] = lambda: False,
+    sign_in: Closable | None = None,
 ) -> bool:
-    """The helper's idle check: no Claude sign-in waits for the owner's code, no ChatGPT answer
-    streams (new ones are refused while it looks, and from then on when quiet), no `conker update`
-    from a shell holds update.lock, and the action lock is free (then kept in `held`, so no action
-    starts before the exit)."""
-    if signing_in():
+    """The helper's idle check: no Claude sign-in starts or waits for the owner's code, no ChatGPT
+    answer streams (new sign-ins and answers are refused while it looks, and from then on when
+    quiet), no `conker update` from a shell holds update.lock, and the action lock is free (then
+    kept in `held`, so no action starts before the exit)."""
+    if sign_in is not None and not sign_in.close():
         return False
     claim: OperationLock | bool = False
     try:
@@ -86,6 +92,8 @@ def quiet(
     finally:
         if not claim:
             answers.resume()
+            if sign_in is not None:
+                sign_in.reopen()
     if claim:
         held.append(claim)
     return bool(claim)
