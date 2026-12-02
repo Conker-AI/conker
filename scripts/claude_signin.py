@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from scripts.backup_schedule import update_directory, update_marked
 from scripts.claude_link import CODE, code_matches, sign_in_link
 from scripts.host_ops_reads import holds, read_command
 
@@ -86,6 +87,7 @@ class ClaudeSignIn:
         self.lock = threading.Condition()
         self.attempt: Attempt | None = None
         self.starting = False
+        self.closing = False  # the helper is about to restart (scripts/helper_restart.py)
 
     def _launcher(self, *arguments: str) -> list[str]:
         return ["bash", str(self.source / "conker"), "providers", "claude", *arguments]
@@ -94,6 +96,18 @@ class ClaudeSignIn:
         """A sign-in is starting or waiting for its code (the helper does not restart then)."""
         with self.lock:
             return self.starting or (self.attempt is not None and self.attempt.state == "pending")
+
+    def close(self) -> bool:
+        """Refuse new sign-ins from now on, unless one is starting or waiting (then False)."""
+        with self.lock:
+            if self.busy():
+                return False
+            self.closing = True
+            return True
+
+    def reopen(self) -> None:
+        with self.lock:
+            self.closing = False
 
     def status(self) -> dict:
         with self.lock:
@@ -157,10 +171,10 @@ class ClaudeSignIn:
         with self.lock:
             if self.busy():
                 raise ClaudeSignInError(409, "sign_in_running")
-            self.starting = True
+            closing, self.starting = self.closing, not self.closing
         try:
             # Expected refusals answer with the state and why, so the card can say it.
-            runtime = None if self._held() else self._runtime()
+            runtime = None if closing or self._held() else self._runtime()
             if runtime is None or not runtime["available"] or runtime["connected"]:
                 with self.lock:
                     self.starting = False
@@ -283,7 +297,16 @@ class ClaudeSignIn:
             process.wait(timeout=self.stop_grace)
 
     def _watch(self, attempt: Attempt) -> None:
-        """Read the relay's JSON lines (bounded), then settle the sign-in when it exits."""
+        """Settle the sign-in once the relay exits; anything unexpected fails it, never leaves it
+        pending (that would block new sign-ins and the helper's restart)."""
+        try:
+            ending: tuple[str, str | None] = self._ending(attempt)
+        except Exception:
+            ending = ("failed", "sign_in_failed")
+        self._end(attempt, *ending)
+
+    def _ending(self, attempt: Attempt) -> tuple[str, str | None]:
+        """Read the relay's JSON lines (bounded) until it exits: how the sign-in ended, and why."""
         outcome, total = None, 0
         try:
             for line in iter(lambda: attempt.process.stdout.readline(8192), b""):
@@ -307,15 +330,21 @@ class ClaudeSignIn:
         with self.lock:
             sent, linked = attempt.code_sent, attempt.url is not None
         if code == 0 and outcome == "connected" and sent:
-            self._end(attempt, "complete")
-        elif not linked:
-            self._end(attempt, "failed", "no_sign_in_link")
-        else:
-            self._end(attempt, "failed", "code_rejected" if sent else "sign_in_failed")
+            return "complete", None
+        if not linked:
+            return "failed", "no_sign_in_link"
+        return "failed", "code_rejected" if sent else "sign_in_failed"
 
     def _held(self) -> bool:
-        """A recovery, a backup or an update holds the server; each may stop the runtime."""
-        return any(holds(self.root).values()) or (self.root / "state/update/active.json").exists()
+        """A recovery, a backup or an update (running, checking, cut off or held) holds the server;
+        each may stop the runtime. A checkout whose update folder git cannot name counts as held."""
+        if any(holds(self.root).values()):
+            return True
+        if self.layout == "ubuntu":
+            directory = self.root / "state" / "update"  # scripts/update_ubuntu.py
+        else:
+            directory = update_directory(self.root)  # scripts/update.py: git path conker-update
+        return directory is None or update_marked(directory)
 
     def _runtime(self) -> dict:
         """Claude Code's own answer inside the runtime; anything unreadable is not connected."""
@@ -380,7 +409,8 @@ def relay_event(line: bytes) -> tuple[str, str] | None:
         url = value["url"]
         return ("link", url) if isinstance(url, str) and sign_in_link(url) == url else None
     if set(value) == {"event", "outcome"} and value["event"] == "end":
-        return ("end", value["outcome"]) if value["outcome"] in OUTCOMES else None
+        outcome = value["outcome"]
+        return ("end", outcome) if isinstance(outcome, str) and outcome in OUTCOMES else None
     return None
 
 

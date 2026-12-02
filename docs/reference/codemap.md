@@ -20,7 +20,7 @@ scripts/check_quickstart.py - Hold the README quickstart to what it promises.
 scripts/check_skips.py - Fail when a test skip or xfail marker grows or has no reason.
 scripts/check_types.py - Fail when pyright (basic mode) finds a type error that is not in the baseline.
 scripts/claude_link.py - The Claude Code sign-in link and the code its page shows, checked alike in two places.
-scripts/claude_signin.py - The Claude plan sign-in from Settings on a server, with no SSH: the ho... [uses: claude_link]
+scripts/claude_signin.py - The Claude plan sign-in from Settings on a server, with no SSH: the host helper's side.
 scripts/cli/assistant_imports.py - conker import chatgpt|claude PATH: bring chats from another assistant into Conker.
 scripts/cli/conker_agents.py - Memory search, new agents and new teams from the CLI, over the owner's own Pi routes.
 scripts/cli/conker_chat.py - A chat's output settings, name and next-message suggestions from the CLI.
