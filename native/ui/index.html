@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Conker</title>
+<link rel="stylesheet" href="connect.css">
+</head>
+<body>
+<main>
+<img src="conker.png" alt="">
+
+<!-- Shown while a saved server is being checked, so the form does not flash on every launch. -->
+<section id="waiting" aria-live="polite">
+<h1>Connecting…</h1>
+</section>
+
+<section id="setup" hidden>
+<h1>Connect to Conker</h1>
+<p>Enter the address of your Conker server.</p>
+<form id="form" novalidate>
+<label for="address">Server address</label>
+<input id="address" name="address" type="text" inputmode="url" enterkeyhint="go" autocomplete="url"
+  autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://conker.example.test"
+  aria-describedby="error">
+<p id="error" class="error" role="alert"></p>
+<button id="connect" type="submit">Connect</button>
+</form>
+</section>
+
+<section id="unreachable" hidden>
+<h1 id="unreachable-title" tabindex="-1">Can’t reach your server</h1>
+<p>Is Tailscale on?</p>
+<p id="saved" class="address"></p>
+<button id="retry" type="button">Retry</button>
+<button id="change" type="button" class="quiet">Change server</button>
+</section>
+</main>
+<script src="connect.js"></script>
+</body>
+</html>

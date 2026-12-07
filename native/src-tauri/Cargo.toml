@@ -1,0 +1,40 @@
+[package]
+name = "conker-native"
+version = "0.1.0"
+description = "Conker's native shell: an app window onto your own Conker server"
+license = "AGPL-3.0-only"
+edition = "2021"
+publish = false
+
+[lib]
+name = "conker_native_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde_json = "1"
+url = "2"
+# The server check. rustls with the bundled web roots gives the same answer on Android and
+# Windows; ring (not ureq's default aws-lc-rs) because it builds for Android with only the NDK.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+
+[features]
+# Emulator smoke tests only: also accepts plain http to this machine. Refused in release builds.
+test-double = []
+
+# Until there is a signing key, the debug build is the APK that goes on a phone (README), so it
+# is kept small: without debug info an APK is a fraction of the size.
+[profile.dev]
+debug = false
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
