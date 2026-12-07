@@ -14,7 +14,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# Pinned together with the patch at the end of this file: the copy in ../vendor is 2.13.0's runtime.
+tauri = { version = "=2.13.0", features = [] }
 tauri-plugin-opener = "2"
 serde_json = "1"
 url = "2"
@@ -22,6 +23,16 @@ url = "2"
 # Windows; ring (not ureq's default aws-lc-rs) because it builds for Android with only the NDK.
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+
+# Windows only, to cancel page loads whose certificate fails (src/windows_certificates.rs).
+# Both are already part of Tauri's own build; the versions follow Tauri's.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+
+[dev-dependencies]
+# Tests only: a throwaway certificate, made in memory, for a server the check must not trust.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 
 [features]
 # Emulator smoke tests only: also accepts plain http to this machine. Refused in release builds.
@@ -38,3 +49,9 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# Tauri's runtime with one line changed, so an address it cannot read is refused instead of
+# loaded (../vendor/README.md). `the_patched_runtime_is_the_one_in_use` in src/lib.rs fails if
+# an update ever drops this.
+[patch.crates-io]
+tauri-runtime-wry = { path = "../vendor/tauri-runtime-wry" }

@@ -14,11 +14,20 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// Two switches, both off unless a build asks for them on the command line (native/README.md):
+// conkerTestDouble      the emulator smoke test: plain http allowed, and a package name and label
+//                       of its own so it can never be taken for the real app.
+// conkerLocalDebugKey   sign the release build with this machine's Android debug key, for a
+//                       build you install on your own phone. Not a key to publish anything with.
+val testDouble = findProperty("conkerTestDouble") == "true"
+val localDebugKey = findProperty("conkerLocalDebugKey") == "true"
+
 android {
     compileSdk = 37
     namespace = "io.github.conkerai.conker"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
+        manifestPlaceholders["appLabel"] = "Conker"
         applicationId = "io.github.conkerai.conker"
         minSdk = 24
         targetSdk = 37
@@ -29,7 +38,12 @@ android {
         getByName("debug") {
             // Conker's shell loads no dev server, so plain http stays off in debug builds too.
             // Only the emulator smoke test turns it on (native/README.md, "Test double").
-            manifestPlaceholders["usesCleartextTraffic"] = (findProperty("conkerTestDouble") == "true").toString()
+            manifestPlaceholders["usesCleartextTraffic"] = testDouble.toString()
+            // On one line with its `if`: the Tauri CLI deletes a line in this block that starts
+            // with `applicationIdSuffix =` (it keeps that setting in tauri.conf.json, for every
+            // debug build; here only the test double gets one).
+            if (testDouble) applicationIdSuffix = ".testdouble"
+            if (testDouble) manifestPlaceholders["appLabel"] = "Conker TEST"
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false
@@ -41,6 +55,12 @@ android {
             }
         }
         getByName("release") {
+            // Without this the release APK comes out unsigned and Android will not install it.
+            // The debug key is the one the Android tools keep in ~/.android; nothing about it
+            // lives in this repository.
+            if (localDebugKey) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
             optimization {
                enable = true
             }

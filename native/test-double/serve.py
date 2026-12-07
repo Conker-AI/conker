@@ -1,15 +1,27 @@
-"""A stand-in Conker server for trying the native shell: `python serve.py [PORT] [--self-drive]`.
+"""A stand-in Conker server for trying the native shell.
+
+    python serve.py [PORT] [--self-drive] [--stall]
 
 Plain http on this machine only, so it works only with a shell built with the `test-double`
 feature (see ../README.md). It answers the two files the shell checks and one page that pokes
 at what a server page must not be able to do, and at what it should. The page reports what
-happened back here, so the log shows it. With --self-drive the first page also opens a second
-one in a "new window" by itself, for a run where nobody can click.
+happened back here, so the log shows it.
+
+Two links on the page point at this same server under host names a web view accepts and the
+app cannot read as addresses. The shell must not show them: a line `/report?escaped=... loaded`
+in the log means the window left the server. A button frames a page from another origin that
+asks for the microphone; it must be refused (`/report?framed=... refused`).
+
+--self-drive  for a run where nobody can click: the first page opens a second one in a "new
+              window", and that one then follows the first unreadable link.
+--stall       pass the shell's check, then never answer a page: the Connect page should give
+              up waiting and offer Retry.
 """
 
 from __future__ import annotations
 
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PAGE = """<!doctype html>
@@ -27,6 +39,11 @@ PAGE = """<!doctype html>
 <p>App command from this page: <output id="ipc">waiting</output></p>
 <a id="inside" href="/inside">A page on this server</a>
 <a id="outside" href="https://example.com/">A link to another site</a>
+<a id="blank" href="https://example.com/" target="_blank" rel="noopener noreferrer">Another site, in a new window</a>
+<a id="escape">A link the app cannot read (bad name)</a>
+<a id="escape2">A link the app cannot read (space in the name)</a>
+<button id="escape3" type="button">Open the first of those as a new window</button>
+<button id="frame" type="button">Frame a page from another origin that asks for the microphone</button>
 <input id="file" type="file" aria-label="Choose a file">
 <a id="download" href="/download" download="hello.txt">Download a file</a>
 <button id="mic" type="button">Ask for the microphone</button>
@@ -43,10 +60,46 @@ PAGE = """<!doctype html>
   if (!internals) report('no bridge on this page')
   else internals.invoke('saved_server').then(value => report('ALLOWED (bad): ' + value), error => report('refused: ' + error))
   if (SELF_DRIVE && location.pathname === '/') setTimeout(() => window.open('/inside'), 500)
+  // The same server under other names: loopback names a web view accepts and the app's parser does not.
+  const other = name => location.protocol + '//' + name + ':' + location.port
+  $('escape').href = other('xn--a.localhost') + '/escaped'
+  $('escape2').href = other('a%20b.localhost') + '/escaped'
+  $('escape3').onclick = () => window.open($('escape').href)
+  if (SELF_DRIVE && location.pathname === '/inside') setTimeout(() => { location.href = $('escape').href }, 1500)
+  $('frame').onclick = () => {
+    const frame = document.createElement('iframe')
+    frame.allow = 'microphone'
+    frame.src = other(location.hostname === 'localhost' ? '127.0.0.1' : 'localhost') + '/frame'
+    document.body.append(frame)
+  }
   $('file').onchange = event => { $('result').textContent = 'file: ' + (event.target.files[0] || {}).name }
   $('mic').onclick = () => navigator.mediaDevices.getUserMedia({ audio: true }).then(
     stream => { stream.getTracks().forEach(track => track.stop()); $('result').textContent = 'microphone: allowed' },
     error => { $('result').textContent = 'microphone: ' + error.name })
+</script>
+"""
+
+# A page that should never be seen in the app window: it says where it loaded and asks for the
+# microphone, and reports both. `/frame` is the same page inside a frame.
+ASKING = """<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__KIND__</title>
+<h1>__KIND__</h1>
+<p>Loaded from <output id="origin"></output></p>
+<p>Microphone: <output id="mic">waiting</output></p>
+<script>
+  const kind = '__KIND__'
+  document.getElementById('origin').textContent = location.origin
+  const report = text => {
+    document.getElementById('mic').textContent = text
+    fetch('/report?' + kind + '=' + encodeURIComponent(location.host + ' microphone ' + text))
+  }
+  fetch('/report?' + kind + '=' + encodeURIComponent(location.host + ' loaded'))
+  if (!navigator.mediaDevices) report('not offered here')
+  else navigator.mediaDevices.getUserMedia({ audio: true }).then(
+    stream => { stream.getTracks().forEach(track => track.stop()); report('ALLOWED (bad)') },
+    error => report('refused: ' + error.name))
 </script>
 """
 
@@ -57,16 +110,27 @@ ROUTES = {
     "/manifest.webmanifest": ("application/manifest+json", '{"name": "Conker", "start_url": "/"}'),
     "/download": ("text/plain; charset=utf-8", "hello from the test double\n"),
     "/report": ("text/plain; charset=utf-8", "ok\n"),
+    "/escaped": ("text/html; charset=utf-8", ASKING.replace("__KIND__", "escaped")),
+    "/frame": ("text/html; charset=utf-8", ASKING.replace("__KIND__", "framed")),
 }
 
 
 class Double(ThreadingHTTPServer):
+    daemon_threads = True
     self_drive = False
+    stall = False
+
+
+CHECKED = ("/health", "/manifest.webmanifest")
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        route = ROUTES.get(self.path.split("?")[0])
+        path = self.path.split("?")[0]
+        if isinstance(self.server, Double) and self.server.stall and path not in CHECKED:
+            time.sleep(600)
+            return
+        route = ROUTES.get(path)
         if route is None:
             self.send_error(404)
             return
@@ -88,6 +152,7 @@ def main(argv: list[str]) -> int:
     )
     server = Double(("127.0.0.1", port), Handler)
     server.self_drive = "--self-drive" in argv
+    server.stall = "--stall" in argv
     server.serve_forever()
     return 0
 

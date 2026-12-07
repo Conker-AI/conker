@@ -12,6 +12,17 @@ const WORDS = {
   not_saved: 'Couldn’t save the address on this device. Try again.',
 }
 
+// The screen with Retry and Change server says one of two things.
+const UNREACHABLE = { title: 'Can’t reach your server', hint: 'Is Tailscale on?', retry: 'Retry' }
+// The app brought the window back from a page that was not the server (src-tauri/src/lib.rs, `recheck`).
+const STOPPED = {
+  title: 'That page isn’t your server',
+  hint: 'Conker only shows your own server, so it brought you back here.',
+  retry: 'Open Conker',
+}
+// How long the server's first page may take to replace this one.
+const LOAD_TIMEOUT = 15000
+
 const $ = id => document.getElementById(id)
 const sections = ['waiting', 'setup', 'unreachable']
 let saved = null
@@ -26,11 +37,29 @@ function showError(code) {
   else $('address').removeAttribute('aria-invalid')
 }
 
-// Resolves to the server's origin once it has passed the check and been saved.
+function showUnreachable(words = UNREACHABLE) {
+  $('unreachable-title').textContent = words.title
+  $('hint').textContent = words.hint
+  $('retry').textContent = words.retry
+  $('saved').textContent = saved
+  show('unreachable')
+  $('unreachable-title').focus()
+}
+
+function resetForm() {
+  showError('')
+  $('connect').disabled = false
+  $('connect').textContent = 'Connect'
+}
+
+// Checks the address in the app, saves it, and hands the window to that server.
 async function connect(address) {
-  const origin = await invoke('connect', { address })
+  saved = await invoke('connect', { address })
   // replace(), so Back never lands on this page again.
-  window.location.replace(origin + '/')
+  window.location.replace(saved + '/')
+  // The check passed, but the page itself can still fail to load or be stopped. If this page
+  // is still here after a while, stop waiting and offer Retry and Change server.
+  setTimeout(showUnreachable, LOAD_TIMEOUT)
 }
 
 async function openSaved() {
@@ -38,9 +67,7 @@ async function openSaved() {
   try {
     await connect(saved)
   } catch {
-    $('saved').textContent = saved
-    show('unreachable')
-    $('unreachable-title').focus()
+    showUnreachable()
   }
 }
 
@@ -53,9 +80,8 @@ $('form').addEventListener('submit', async event => {
   try {
     await connect($('address').value)
   } catch (code) {
+    resetForm()
     showError(String(code))
-    button.disabled = false
-    button.textContent = 'Connect'
     $('address').focus()
   }
 })
@@ -67,13 +93,18 @@ $('change').addEventListener('click', async () => {
   // Keep the old address in the field: usually one letter is wrong, not all of it.
   $('address').value = saved || ''
   saved = null
-  showError('')
+  resetForm()
   show('setup')
   $('address').focus()
 })
 
 async function start() {
   saved = await invoke('saved_server').catch(() => null)
+  if (saved && window.location.hash === '#stopped') {
+    // Sent back here by the app. Wait for a tap instead of going straight to the server again.
+    window.history.replaceState(null, '', window.location.pathname)
+    return showUnreachable(STOPPED)
+  }
   if (saved) return openSaved()
   show('setup')
 }
