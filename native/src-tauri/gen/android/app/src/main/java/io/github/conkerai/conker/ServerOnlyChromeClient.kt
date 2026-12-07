@@ -95,12 +95,30 @@ class ServerOnlyChromeClient(
 
   override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = wry.onConsoleMessage(consoleMessage)
 
+  private fun page(): ServerRules.Page = ServerRules.page(webView.url, savedServer())
+
+  init {
+    // The opening screen's question to the server's page. The page is read, never told: the
+    // answer comes back as text and only "true" counts, and only while the web view is still
+    // on the server. Then the web view is asked to say when that state is on the screen.
+    cover.ask = { drawn ->
+      if (page() == ServerRules.Page.SERVER) {
+        webView.evaluateJavascript(ServerRules.DRAWN) { answer ->
+          if (ServerRules.drawn(answer) && page() == ServerRules.Page.SERVER) {
+            webView.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+              override fun onComplete(requestId: Long) = drawn()
+            })
+          }
+        }
+      }
+    }
+  }
+
   override fun onReceivedTitle(view: WebView, title: String) {
-    cover.titled(ServerRules.isConnectPage(view.url), title)
+    cover.titled(page(), title)
     wry.onReceivedTitle(view, title)
   }
 
   // Not one of wry's: only the opening screen wants to know.
-  override fun onProgressChanged(view: WebView, progress: Int) =
-    cover.loading(ServerRules.isConnectPage(view.url), progress)
+  override fun onProgressChanged(view: WebView, progress: Int) = cover.loading(page())
 }

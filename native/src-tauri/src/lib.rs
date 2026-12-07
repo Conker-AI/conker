@@ -113,6 +113,17 @@ impl Shell {
         navigation::keeps(shown, self.server().as_ref())
     }
 
+    /// Whose page is this address, for the opening screen?
+    fn page(&self, shown: &Url) -> opening::Page {
+        if navigation::is_connect_page(shown) {
+            opening::Page::Connect
+        } else if self.server().is_some_and(|server| navigation::same_origin(shown, &server)) {
+            opening::Page::Server
+        } else {
+            opening::Page::Other
+        }
+    }
+
     fn loading(&self, page: &Url) {
         if let Ok(mut slot) = self.page.lock() {
             *slot = Some(page.clone());
@@ -232,14 +243,13 @@ pub fn run() {
                     if payload.event() == PageLoadEvent::Started {
                         loading.loading(payload.url());
                     }
-                    let finished = payload.event() == PageLoadEvent::Finished;
-                    paging.page(finished, navigation::is_connect_page(payload.url()));
+                    paging.page(loading.page(payload.url()));
                     recheck(&window, &loading, Some(payload.url().clone()));
                 })
                 // A page whose address the runtime cannot read raises no page-load event, but
                 // its title still arrives here.
                 .on_document_title_changed(move |window, title| {
-                    titling.titled(|| window.url().is_ok_and(|page| navigation::is_connect_page(&page)), &title);
+                    titling.titled(|| window.url().map_or(opening::Page::Other, |page| titled.page(&page)), &title);
                     recheck(&window, &titled, None);
                 })
                 .on_permission_request(move |_, kind| {
@@ -274,8 +284,11 @@ pub fn run() {
             {
                 // On the main thread this has answered before the next line runs. Until it says
                 // yes the shell shows no server (`Shell::usable`).
-                windows_certificates::refuse(&window, move |refused| shell.certificates(refused));
-                screen.over(&window);
+                let (certain, watched) = (shell.clone(), window.clone());
+                windows_certificates::refuse(&window, move |refused| certain.certificates(refused));
+                screen.over(&window, move || {
+                    watched.url().is_ok_and(|page| shell.page(&page) == opening::Page::Server)
+                });
                 let (covered, shown) = (screen.clone(), window.clone());
                 window.on_window_event(move |event| match event {
                     tauri::WindowEvent::Resized(size) => covered.fit(size.width, size.height),

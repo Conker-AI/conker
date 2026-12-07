@@ -13,12 +13,18 @@ server's version.
   address and loads it.
 - **Later launches.** It checks the saved server and loads it. If it can't be reached you get
   "Can't reach your server. Is Tailscale on?" with Retry and Change server.
-- **While it opens.** Until the server's page has loaded you see the logo and "Opening Conker…"
-  in the system's light or dark colours, not an empty page. That is a native screen laid over
-  the web view (`OpeningCover.kt` on Android, `src-tauri/src/windows_cover.rs` on Windows), and
-  `src-tauri/src/opening.rs` says when it is up: the Connect page asks for it through its title,
-  a server page finishing its load takes it down, and so do 15 seconds without one. The web
-  view and the window behind it have the same background colour.
+- **While it opens.** Until the server's page has drawn something you see the logo and
+  "Opening Conker…" in the system's light or dark colours, not an empty page. That is a native
+  screen laid over the web view (`OpeningCover.kt` on Android, `src-tauri/src/windows_cover.rs`
+  on Windows), and `src-tauri/src/opening.rs` says when it is up. The Connect page asks for it
+  through its title. Over the server's page it stays until that page has put text or a picture
+  on the screen: the dashboard's HTML arrives empty and "finished", and a script draws it a
+  second or two later, so "loaded" is not the moment. The app asks the page ten times a second
+  whether it has drawn (the browser's own record of its first contentful paint) and takes the
+  screen down at the first yes, or after 15 seconds without one. Nothing keeps it up longer
+  than 45 seconds; by then a Connect page whose script never ran shows a plain "Try again"
+  link. A page that is not the saved server gets no screen over it. The web view and the
+  window behind it have the same background colour.
 - No address is built in. The only thing the app stores is that one address
   (`server.txt` in the app's own folder).
 
@@ -51,7 +57,9 @@ These are the reason the shell exists as it does. Change one only with a test th
 3. **No commands for server pages.** The three app commands (`saved_server`, `connect`,
    `forget_server`) are listed in `build.rs`, which puts them behind Tauri's permission system,
    and `capabilities/connect.json` grants them to the local page only. There is no `remote`
-   block, and none may be added.
+   block, and none may be added. The one thing the app does with a server page is read a yes
+   or no from it for the opening screen (`DRAWN` in `opening.rs`); the page is given nothing
+   it could call.
 4. **Only the address is stored.** No passwords, no tokens. Signing in happens between the web
    view and your server, as in a browser. Android: `allowBackup` is false and nothing is copied
    to the cloud or to a new phone.
@@ -154,7 +162,9 @@ feature, which additionally accepts `http://` to `127.0.0.1`, `10.0.2.2` and `lo
 nothing else. It does not compile in a release build, and it must never be handed to anyone.
 On Android it installs as its own app, "Conker TEST" (`io.github.conkerai.conker.testdouble`),
 so it cannot be mistaken for the real one or replace it. The Android build wants the feature and
-the Gradle property together and stops if it gets only one (`build.rs`).
+the Gradle property together and stops if it gets only one (`build.rs`). The property counts
+only as the environment variable below: given with `-P` or in `gradle.properties`, where the
+Rust build could not see it, Gradle refuses it (`gen/android/app/build.gradle.kts`).
 
 ```sh
 python ../test-double/serve.py 8791
@@ -171,7 +181,9 @@ stay where it is), a framed page from another origin that asks for the microphon
 refused), a file picker, a download and a microphone button. The page reports results back to
 the double, so its log shows them. `serve.py --stall` passes the check and then never answers,
 to see the Connect page give up after 15 seconds. `serve.py --slow 8` sends a page that draws
-nothing for 8 seconds, to see the opening screen stay up until it has. On Windows,
+nothing for 8 seconds, to see the opening screen stay up until it has. `serve.py --app 6`
+behaves like the dashboard: an empty page that has finished loading at once, white, then dark,
+then drawn by a script after 6 seconds; the opening screen must cover all of that. On Windows,
 `cargo build --features test-double` and connect to `http://127.0.0.1:8791`;
 `serve.py 8791 --self-drive` makes the page open a "new window" by itself, which must load in
 the same window, and then follow an unreadable link, which must not load.

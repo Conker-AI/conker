@@ -133,6 +133,31 @@ fn the_second_check_sends_the_window_back_from_anything_but_the_server() {
     let _ = std::fs::remove_dir_all(&shell.dir);
 }
 
+/// The opening screen waits for the saved server's page to draw and for no other page.
+#[test]
+fn only_the_saved_servers_pages_count_as_the_server_for_the_opening_screen() {
+    use opening::Page::{Connect, Other, Server};
+    let shell = Shell::open(scratch("whose"), true);
+    assert_eq!(shell.page(&url("https://tauri.localhost/index.html#stopped")), Connect);
+    // Nothing saved yet: no page is the server.
+    assert_eq!(shell.page(&url("https://example.test/")), Other);
+    shell.remember(url("https://example.test")).unwrap();
+    assert_eq!(shell.page(&url("https://example.test/chat?x=1")), Server);
+    for other in [
+        "https://example.test:8443/",
+        "http://example.test/",
+        "https://example.test.other.example/",
+        "https://sub.example.test/",
+        "https://example.test@other.example/",
+        "about:blank",
+    ] {
+        assert_eq!(shell.page(&url(other)), Other, "{other}");
+    }
+    shell.forget().unwrap();
+    assert_eq!(shell.page(&url("https://example.test/chat")), Other);
+    let _ = std::fs::remove_dir_all(&shell.dir);
+}
+
 /// Windows with a web component that cannot be made to refuse a bad certificate: the saved
 /// server is still on disk, and nothing in the shell will show it or let a page ask for it.
 #[test]
@@ -187,7 +212,11 @@ fn the_window_is_built_with_every_check() {
         ".on_permission_request(move |_, kind| { if asking.may_ask(kind) { PermissionResponse::Default } else { PermissionResponse::Deny } })",
         "if guard(&opening, &target, outside(&handle)) {",
         "tauri::webview::NewWindowResponse::Deny",
-        "windows_certificates::refuse(&window, move |refused| shell.certificates(refused));",
+        "windows_certificates::refuse(&window, move |refused| certain.certificates(refused));",
+        // The opening screen learns whose page it is over from the shell, not from the page.
+        "paging.page(loading.page(payload.url()));",
+        "titling.titled(|| window.url().map_or(opening::Page::Other, |page| titled.page(&page)), &title);",
+        "screen.over(&window, move || { watched.url().is_ok_and(|page| shell.page(&page) == opening::Page::Server) });",
         "Shell::open(app.path().app_config_dir()?, cfg!(not(windows)))",
     ] {
         let wired: String = wired.split_whitespace().collect();

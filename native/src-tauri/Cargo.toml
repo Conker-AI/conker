@@ -1,6 +1,6 @@
 [package]
 name = "conker-native"
-version = "0.1.1"
+version = "0.1.2"
 description = "Conker's native shell: an app window onto your own Conker server"
 license = "AGPL-3.0-only"
 edition = "2021"
@@ -61,7 +61,7 @@ panic = "abort"
 strip = true
 
 # Tauri's runtime with one line changed, so an address it cannot read is refused instead of
-# loaded (../vendor/README.md). `the_patched_runtime_is_the_one_in_use` in src/lib.rs fails if
+# loaded (../vendor/README.md). `the_patched_runtime_is_the_one_in_use` in src/tests.rs fails if
 # an update ever drops this.
 [patch.crates-io]
 tauri-runtime-wry = { path = "../vendor/tauri-runtime-wry" }

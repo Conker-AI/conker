@@ -17,8 +17,9 @@ fn main() {
 /// plain http to this machine) and the Gradle property `conkerTestDouble` (Android lets plain
 /// http through, and the app gets its own package name and the label "Conker TEST"). An Android
 /// build with only one of them would be a test app that looks like the real one, or the other
-/// way round, so it does not build. The property reaches this script the way the README sets
-/// it, as an environment variable.
+/// way round, so it does not build. The property reaches this script only as an environment
+/// variable, which is how the README sets it; gen/android/app/build.gradle.kts refuses the
+/// property when it is given any other way, so this check cannot be walked around from there.
 fn test_double_is_asked_for_twice_or_not_at_all() {
     const PROPERTY: &str = "ORG_GRADLE_PROJECT_conkerTestDouble";
     println!("cargo:rerun-if-env-changed={PROPERTY}");
