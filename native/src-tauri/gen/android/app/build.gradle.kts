@@ -20,6 +20,16 @@ val tauriProperties = Properties().apply {
 // conkerLocalDebugKey   sign the release build with this machine's Android debug key, for a
 //                       build you install on your own phone. Not a key to publish anything with.
 val testDouble = findProperty("conkerTestDouble") == "true"
+// The Rust half of the test double (build.rs) can only see this switch as an environment
+// variable. Given any other way (-P, gradle.properties) it would build the real, https-only app
+// under the test app's name, so that way is refused; given in the environment, build.rs sees
+// the same variable and insists on its own half.
+if (testDouble && System.getenv("ORG_GRADLE_PROJECT_conkerTestDouble") != "true") {
+    throw GradleException(
+        "conkerTestDouble must be set as the environment variable ORG_GRADLE_PROJECT_conkerTestDouble=true, " +
+            "together with `--features test-double` (native/README.md, \"Test double\")"
+    )
+}
 val localDebugKey = findProperty("conkerLocalDebugKey") == "true"
 
 android {

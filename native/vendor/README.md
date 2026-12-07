@@ -29,7 +29,7 @@ inside the app window, past the rule that the window only shows the saved server
 change, an address the runtime cannot read is refused. The shell cannot do this from outside:
 its handler is never called for these addresses.
 
-**Checks that keep it honest.** `the_patched_runtime_is_the_one_in_use` (`src-tauri/src/lib.rs`)
+**Checks that keep it honest.** `the_patched_runtime_is_the_one_in_use` (`src-tauri/src/tests.rs`)
 fails if `Cargo.lock` takes this crate from the registry again or if the line above changes back,
 and `tauri` is pinned to `=2.13.0` so an update cannot quietly ask for a newer runtime. The
 shell also checks where the window is after every page load (`recheck` in `lib.rs`), which

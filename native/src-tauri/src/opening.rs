@@ -1,13 +1,17 @@
 //! "Opening Conker…": what the window shows from its first frame until the server's page is there.
 //!
 //! One web view cannot show the Connect page and load the server at the same time: between the
-//! moment the server's page takes over and the moment it has drawn itself the web view is empty,
-//! and on a slow phone that lasts seconds. So a plain native screen with the logo and the same
-//! words lies over the web view for as long as that takes. This file is the rule for when; the
-//! screen itself is windows_cover.rs here and OpeningCover.kt on Android, whose copy of this
-//! rule is ServerRules.kt.
+//! moment the server's page takes over and the moment it has drawn something the web view is
+//! empty. Conker's dashboard is a page whose HTML arrives empty and finishes at once, and a
+//! script draws it a second or two later, so "the page has loaded" comes long before there is
+//! anything to see. So a plain native screen with the logo and the same words lies over the web
+//! view until the page says it has drawn. This file is the rule for when; the screen itself is
+//! windows_cover.rs here and OpeningCover.kt on Android, whose copy of this rule is
+//! ServerRules.kt.
 //!
-//! The Connect page says through its title whether it is waiting (ui/connect.js sets it).
+//! The Connect page says through its title whether it is waiting (ui/connect.js sets it). The
+//! server's page is asked, never told: the app reads one value from it (`DRAWN`) and gives it
+//! nothing it could call.
 
 // Only Windows has its screen in this crate, so elsewhere the rule is used by the tests alone.
 #![cfg_attr(not(windows), allow(dead_code))]
@@ -17,31 +21,64 @@ use std::time::Duration;
 /// The Connect page's title while it waits for the server, and the words on the screen.
 pub const TITLE: &str = "Opening Conker…";
 
-/// How long a server page may take to finish before the screen gets out of its way. The same
-/// number as LOAD_TIMEOUT in ui/connect.js, which covers the time before the server answers.
+/// How long a server page may take to draw something before the screen gets out of its way.
+/// The same number as LOAD_TIMEOUT in ui/connect.js, which covers the time before that page
+/// takes over.
 pub const LIMIT: Duration = Duration::from_secs(15);
 
-/// One thing the web view reported. `ours` is true when it is about the Connect page.
+/// The longest the screen stays up in one go, whoever keeps it there. The Connect page gives
+/// up by itself well before this (its check takes 16 seconds at most, then LOAD_TIMEOUT); this
+/// is for a Connect page whose script never ran. ui/connect.css shows "Try again" by then.
+pub const LONGEST: Duration = Duration::from_secs(45);
+
+/// Asked of the server's page while the screen is up: has it drawn anything yet? The browser
+/// records the first time a page puts text or a picture on the screen; a background alone does
+/// not count. A web view too old to record it is taken at its word once the page has loaded.
+/// The answer is only ever compared with "true" (`drawn`).
+pub const DRAWN: &str = "(function(){try{return 'PerformancePaintTiming' in window?performance.getEntriesByName('first-contentful-paint').length>0:document.readyState==='complete'}catch(e){return document.readyState==='complete'}})()";
+
+/// The web view's answer to `DRAWN`, as it hands it over.
+pub fn drawn(answer: &str) -> bool {
+    answer.trim() == "true"
+}
+
+/// Whose page the web view is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    /// The page shipped in the app.
+    Connect,
+    /// A page of the saved server.
+    Server,
+    /// Anything else. The second check (`recheck` in lib.rs) is taking the window back.
+    Other,
+}
+
+/// One thing the web view reported.
 #[derive(Debug, Clone, Copy)]
 pub enum Seen<'a> {
-    /// A page has this title now.
-    Title { ours: bool, title: &'a str },
-    /// A page finished loading.
-    Finished { ours: bool },
-    /// A server page has been loading for `LIMIT`.
+    /// The page has this title now.
+    Title { page: Page, title: &'a str },
+    /// A page started or finished loading.
+    Loading(Page),
+    /// The server's page answered `DRAWN` with yes.
+    Drawn,
+    /// A limit ran out: `LIMIT` for a server page, `LONGEST` for the screen as a whole.
     TimeUp,
 }
 
 /// Is the screen up after this? `now` is whether it was up before.
 pub fn covered(now: bool, seen: Seen) -> bool {
+    use Page::{Connect, Other, Server};
     match seen {
         // The Connect page decides while it is the page: up while it waits, down for its form
         // and for "Can't reach your server".
-        Seen::Title { ours: true, title } => title == TITLE,
-        // The server's page has taken over but has not drawn yet; so has the Connect page
-        // when it merely finished loading. Neither changes anything.
-        Seen::Title { ours: false, .. } | Seen::Finished { ours: true } => now,
-        Seen::Finished { ours: false } | Seen::TimeUp => false,
+        Seen::Title { page: Connect, title } => title == TITLE,
+        // The server's page has taken over, and may have finished loading, but that says
+        // nothing about what there is to see. Only `Drawn` or a limit takes the screen down.
+        Seen::Title { page: Server, .. } | Seen::Loading(Connect | Server) => now,
+        // A page that is not the server gets no screen over it, whatever it reports.
+        Seen::Title { page: Other, .. } | Seen::Loading(Other) => false,
+        Seen::Drawn | Seen::TimeUp => false,
     }
 }
 
@@ -56,32 +93,41 @@ pub struct Screen;
 
 #[cfg(not(windows))]
 impl Screen {
-    pub fn page(&self, _finished: bool, _ours: bool) {}
+    pub fn page(&self, _page: Page) {}
 
-    /// `ours` is asked only where there is a screen: on Android, asking the web view where it
+    /// `page` is asked only where there is a screen: on Android, asking the web view where it
     /// is from this thread would wait for ever.
-    pub fn titled(&self, _ours: impl FnOnce() -> bool, _title: &str) {}
+    pub fn titled(&self, _page: impl FnOnce() -> Page, _title: &str) {}
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    use Page::{Connect, Other, Server};
+
+    /// The dashboard's own order of events: the HTML finishes at once, the title is there, and
+    /// only later is anything drawn.
     #[test]
-    fn a_cold_start_stays_covered_until_the_server_page_has_loaded() {
+    fn a_cold_start_stays_covered_until_the_server_page_has_drawn() {
         let mut up = true;
         for seen in [
-            Seen::Title { ours: true, title: TITLE },
-            Seen::Finished { ours: true },
             Seen::Title {
-                ours: false,
+                page: Connect,
+                title: TITLE,
+            },
+            Seen::Loading(Connect),
+            Seen::Loading(Server),
+            Seen::Title {
+                page: Server,
                 title: "Conker · Your companion",
             },
+            Seen::Loading(Server),
         ] {
             up = covered(up, seen);
             assert!(up, "{seen:?}");
         }
-        assert!(!covered(up, Seen::Finished { ours: false }));
+        assert!(!covered(up, Seen::Drawn));
     }
 
     #[test]
@@ -89,19 +135,51 @@ mod tests {
         assert!(!covered(
             true,
             Seen::Title {
-                ours: true,
+                page: Connect,
                 title: "Conker"
             }
         ));
         // Retry: the page waits again.
-        assert!(covered(false, Seen::Title { ours: true, title: TITLE }));
+        assert!(covered(
+            false,
+            Seen::Title {
+                page: Connect,
+                title: TITLE
+            }
+        ));
     }
 
     #[test]
-    fn a_server_page_cannot_put_the_screen_up_or_keep_it_up_forever() {
-        assert!(!covered(false, Seen::Title { ours: false, title: TITLE }));
-        assert!(!covered(false, Seen::Finished { ours: true }));
+    fn no_page_but_the_connect_page_can_put_the_screen_up_and_none_can_keep_it_for_ever() {
+        for page in [Server, Other] {
+            assert!(!covered(false, Seen::Title { page, title: TITLE }), "{page:?}");
+            assert!(!covered(false, Seen::Loading(page)), "{page:?}");
+        }
+        assert!(!covered(false, Seen::Loading(Connect)));
         assert!(!covered(true, Seen::TimeUp));
+    }
+
+    /// Neither over itself nor over "That page isn't your server", which is the Connect page
+    /// with the title "Conker".
+    #[test]
+    fn a_page_that_is_not_the_server_gets_no_screen_over_it() {
+        assert!(!covered(true, Seen::Loading(Other)));
+        assert!(!covered(true, Seen::Title { page: Other, title: TITLE }));
+        assert!(!covered(
+            true,
+            Seen::Title {
+                page: Connect,
+                title: "Conker"
+            }
+        ));
+    }
+
+    #[test]
+    fn only_a_plain_yes_counts_as_drawn() {
+        assert!(drawn("true") && drawn(" true\n"));
+        for answer in ["false", "null", "", "\"true\"", "1", "truthy"] {
+            assert!(!drawn(answer), "{answer}");
+        }
     }
 
     /// On Windows the screen is a window beside the web view's. It hides nothing unless it is
@@ -127,5 +205,23 @@ mod tests {
         let rules = include_str!("../gen/android/app/src/main/java/io/github/conkerai/conker/ServerRules.kt");
         assert!(rules.contains(&format!("const val OPENING = \"{TITLE}\"")));
         assert!(rules.contains("const val LIMIT_MS = 15000L"));
+        // The question to the server's page is the same text on both sides.
+        assert!(rules.contains(&format!("const val DRAWN = \"{DRAWN}\"")));
+    }
+
+    /// A Connect page whose script never ran: the screen comes down by itself, and by then
+    /// the page shows "Try again", a plain link that needs no script.
+    #[test]
+    fn a_connect_page_that_never_starts_is_not_left_covered() {
+        assert!(!covered(true, Seen::TimeUp));
+        let rules = include_str!("../gen/android/app/src/main/java/io/github/conkerai/conker/ServerRules.kt");
+        assert!(rules.contains("const val LONGEST_MS = 45000L") && LONGEST.as_millis() == 45000);
+        let page = include_str!("../../ui/index.html");
+        assert!(page.contains("<p id=\"stuck\">This is taking too long. <a href=\"index.html\">Try again</a></p>"));
+        let styles = include_str!("../../ui/connect.css");
+        // Shown after the script would have given up (16 s of checking, then LOAD_TIMEOUT)
+        // and before the screen comes down.
+        assert!(styles.contains("#stuck { visibility: hidden; animation: stuck 0s linear 40s forwards; }"));
+        assert!(Duration::from_secs(16) + LIMIT < Duration::from_secs(40) && Duration::from_secs(40) < LONGEST);
     }
 }

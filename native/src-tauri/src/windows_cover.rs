@@ -3,10 +3,16 @@
 //! A child window that lies over the web view and paints three things: the page's background,
 //! the app's icon and the words, placed where ui/connect.css puts them so that the Connect page
 //! underneath and this screen look the same. Nothing on it can be pressed.
+//!
+//! While it is up over a page of the server, the page is asked ten times a second whether it
+//! has drawn anything (`opening::DRAWN`); the first yes takes the screen down.
 
-use std::sync::{
-    atomic::{AtomicU64, Ordering},
-    Arc, Mutex, OnceLock,
+use std::{
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex, OnceLock,
+    },
+    time::Duration,
 };
 
 use tauri::{window::Color, Theme, WebviewWindow};
@@ -32,7 +38,16 @@ use windows::{
     },
 };
 
-use crate::opening::{self, Seen};
+use crate::opening::{self, Page, Seen};
+
+/// How often the server's page is asked whether it has drawn.
+const ASK_EVERY: Duration = Duration::from_millis(100);
+
+/// The window this screen is over, and how to tell that it is still on the server.
+struct Under {
+    window: WebviewWindow,
+    on_server: Box<dyn Fn() -> bool + Send + Sync>,
+}
 
 const CLASS: PCWSTR = w!("ConkerOpening");
 /// The exe's own icon: the id tauri-build gives it (tauri_utils WINDOWS_APP_ICON_RESOURCE_ID).
@@ -61,13 +76,21 @@ pub struct Cover {
     down: Mutex<bool>,
     /// Counts the changes, so a time limit set for one page cannot end the wait for a later one.
     turn: AtomicU64,
+    /// The turn (plus one) in which the server's page is already being asked.
+    asking: AtomicU64,
+    under: OnceLock<Under>,
 }
 
 impl Cover {
     /// Put the screen over the window and give the window and the web view the same background,
     /// so nothing white shows through at any point. Call on the main thread, before the window
-    /// is shown.
-    pub fn over(&self, window: &WebviewWindow) {
+    /// is shown. `on_server` says whether the window is on a page of the saved server.
+    pub fn over(self: &Arc<Self>, window: &WebviewWindow, on_server: impl Fn() -> bool + Send + Sync + 'static) {
+        let _ = self.under.set(Under {
+            window: window.clone(),
+            on_server: Box::new(on_server),
+        });
+        self.limit(opening::LONGEST);
         let dark = window.theme().is_ok_and(|theme| theme == Theme::Dark);
         self.colour(window, dark);
         let Ok(parent) = window.hwnd() else { return };
@@ -135,22 +158,29 @@ impl Cover {
         let _ = window.set_background_color(Some(Color(red, green, blue, 255)));
     }
 
-    /// A page started or finished loading. `ours` is true for the Connect page.
-    pub fn page(self: &Arc<Self>, finished: bool, ours: bool) {
-        if finished {
-            self.seen(Seen::Finished { ours });
-        } else if !ours {
-            self.limit();
+    /// A page started or finished loading.
+    pub fn page(self: &Arc<Self>, page: Page) {
+        self.seen(Seen::Loading(page));
+        if page == Page::Server {
+            self.ask();
         }
     }
 
-    /// A page has this title now. `ours` says whether that page is the Connect page.
-    pub fn titled(&self, ours: impl FnOnce() -> bool, title: &str) {
-        self.seen(Seen::Title { ours: ours(), title });
+    /// The page has this title now. `page` says whose page that is.
+    pub fn titled(self: &Arc<Self>, page: impl FnOnce() -> Page, title: &str) {
+        let page = page();
+        self.seen(Seen::Title { page, title });
+        if page == Page::Server {
+            self.ask();
+        }
+    }
+
+    fn up(&self) -> bool {
+        self.down.lock().is_ok_and(|down| !*down)
     }
 
     /// The web view reported something: put the screen up or take it down as opening.rs says.
-    fn seen(&self, seen: Seen) {
+    fn seen(self: &Arc<Self>, seen: Seen) {
         let up = {
             let mut down = self.down.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             let up = opening::covered(!*down, seen);
@@ -163,24 +193,49 @@ impl Cover {
         };
         if let Some(window) = self.window() {
             // SAFETY: a message to a window this struct made. The "async" form does not wait
-            // for the main thread, so the time limit's thread can call it too.
+            // for the main thread, so the other threads here can call it too.
             unsafe {
                 let _ = ShowWindowAsync(window, if up { SW_SHOWNA } else { SW_HIDE });
             }
         }
+        if up {
+            self.limit(opening::LONGEST);
+        }
     }
 
-    /// A server page began to load. If it has not finished after `opening::LIMIT` the screen
-    /// comes down anyway, so a page that hangs is at least visible.
-    fn limit(self: &Arc<Self>) {
-        if self.down.lock().is_ok_and(|down| *down) {
-            return;
-        }
+    /// The screen comes down after this long if nothing has changed by then, so that it can
+    /// never stay for good: over a server page that draws nothing, or a Connect page that broke.
+    fn limit(self: &Arc<Self>, after: Duration) {
         let (cover, turn) = (self.clone(), self.turn.load(Ordering::SeqCst));
         std::thread::spawn(move || {
-            std::thread::sleep(opening::LIMIT);
+            std::thread::sleep(after);
             if cover.turn.load(Ordering::SeqCst) == turn {
                 cover.seen(Seen::TimeUp);
+            }
+        });
+    }
+
+    /// The window is on a page of the server and the screen is over it: start its time limit
+    /// and keep asking the page whether it has drawn, until the screen changes for any reason.
+    /// The page is only read. A yes counts only while the window is still on the server.
+    fn ask(self: &Arc<Self>) {
+        let turn = self.turn.load(Ordering::SeqCst);
+        if !self.up() || self.asking.swap(turn + 1, Ordering::SeqCst) == turn + 1 {
+            return;
+        }
+        self.limit(opening::LIMIT);
+        let cover = self.clone();
+        std::thread::spawn(move || {
+            let Some(under) = cover.under.get() else { return };
+            while cover.turn.load(Ordering::SeqCst) == turn {
+                let answered = cover.clone();
+                let _ = under.window.eval_with_callback(opening::DRAWN, move |answer| {
+                    let still = answered.turn.load(Ordering::SeqCst) == turn;
+                    if still && opening::drawn(&answer) && answered.under.get().is_some_and(|under| (under.on_server)()) {
+                        answered.seen(Seen::Drawn);
+                    }
+                });
+                std::thread::sleep(ASK_EVERY);
             }
         });
     }

@@ -16,12 +16,17 @@ import android.widget.TextView
 
 /**
  * "Opening Conker…": the logo and those words over the whole window, from the app's first
- * frame until the server's page has loaded.
+ * frame until the server's page has drawn something.
  *
  * The Connect page shows the same thing, but a web view has nothing to show before it has
  * started, and nothing again between the moment the server's page takes over and the moment it
- * has drawn itself. On a slow phone that is seconds of blank screen. This plain view lies over
+ * has drawn itself. Conker's dashboard arrives as an empty page that a script fills in a second
+ * or two later, so that is seconds of blank screen, white at first. This plain view lies over
  * the web view for that time. When it is up is ServerRules' decision; it starts up.
+ *
+ * While it is up over a page of the server, that page is asked ten times a second whether it
+ * has drawn (`ask`, set by ServerOnlyChromeClient); the first yes takes the view away. Two time
+ * limits make sure it never stays for good.
  *
  * It is laid out like ui/connect.css (top padding max(1.5rem, 10vh), a 4rem logo, a 1.5rem bold
  * heading 1rem below), so taking it away from over the waiting Connect page changes nothing.
@@ -30,8 +35,20 @@ class OpeningCover(private val activity: Activity) {
   private val main = Handler(Looper.getMainLooper())
   private var view: View? = null
   private var covered = true
-  private var limited = false
+  private var asking = false
   private val timeUp = Runnable { set(false) }
+  private val longest = Runnable { set(false) }
+  private val askAgain = Runnable { keepAsking() }
+
+  /**
+   * Asks the server's page whether it has drawn anything and calls back if it has, and the
+   * web view has put that on the screen. Does nothing while the page is not the server's.
+   */
+  var ask: ((drawn: () -> Unit) -> Unit)? = null
+
+  init {
+    main.postDelayed(longest, ServerRules.LONGEST_MS)
+  }
 
   /** Put the view (back) on top if the screen is up. wry replaces the window's content once. */
   fun onTop() {
@@ -41,24 +58,39 @@ class OpeningCover(private val activity: Activity) {
     shown.bringToFront()
   }
 
-  fun titled(ours: Boolean, title: String?) = set(ServerRules.coveredAfterTitle(covered, ours, title))
+  fun titled(page: ServerRules.Page, title: String?) {
+    set(ServerRules.coveredAfterTitle(covered, page, title))
+    if (page == ServerRules.Page.SERVER) server()
+  }
 
-  fun loading(ours: Boolean, progress: Int) {
-    if (progress >= 100) {
-      set(ServerRules.coveredAfterLoad(covered, ours))
-    } else if (!ours && covered && !limited) {
-      // A server page that never finishes is at least visible after a while.
-      limited = true
-      main.postDelayed(timeUp, ServerRules.LIMIT_MS)
-    }
+  /** A page is loading or has loaded. */
+  fun loading(page: ServerRules.Page) {
+    set(ServerRules.coveredAfterLoad(covered, page))
+    if (page == ServerRules.Page.SERVER) server()
+  }
+
+  /** The web view is on a page of the server: start its time limit and ask whether it has drawn. */
+  private fun server() {
+    if (!covered || asking) return
+    asking = true
+    // A server page that never draws is at least visible after a while.
+    main.postDelayed(timeUp, ServerRules.LIMIT_MS)
+    keepAsking()
+  }
+
+  private fun keepAsking() {
+    if (!covered || !asking) return
+    ask?.invoke { set(false) }
+    main.postDelayed(askAgain, ASK_EVERY_MS)
   }
 
   private fun set(next: Boolean) {
     if (next == covered) return
     covered = next
-    limited = false
-    main.removeCallbacks(timeUp)
+    asking = false
+    for (pending in listOf(timeUp, longest, askAgain)) main.removeCallbacks(pending)
     if (next) {
+      main.postDelayed(longest, ServerRules.LONGEST_MS)
       onTop()
     } else {
       // Built again next time, with the colours of whatever theme the phone is in by then.
@@ -92,5 +124,9 @@ class OpeningCover(private val activity: Activity) {
       addView(logo)
       addView(words)
     }
+  }
+
+  private companion object {
+    const val ASK_EVERY_MS = 100L
   }
 }

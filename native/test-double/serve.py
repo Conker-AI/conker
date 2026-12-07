@@ -1,6 +1,6 @@
 """A stand-in Conker server for trying the native shell.
 
-    python serve.py [PORT] [--self-drive] [--stall] [--slow SECONDS]
+    python serve.py [PORT] [--self-drive] [--stall] [--slow SECONDS] [--app SECONDS]
 
 Plain http on this machine only, so it works only with a shell built with the `test-double`
 feature (see ../README.md). It answers the two files the shell checks and one page that pokes
@@ -25,6 +25,11 @@ browser, and the unreadable name goes nowhere.
 --slow N      the page arrives at once but draws nothing for N seconds, like an app whose
               script takes that long to start: the shell should show "Opening Conker…" for
               that time, not an empty window.
+--app N       behave like Conker's dashboard: the HTML is an empty box and has finished loading
+              at once, white at first; a script turns it dark after a third of N seconds (if
+              the device is in dark mode) and draws the page after N. "The page has loaded" is
+              true the whole time. The shell should show "Opening Conker…" until the page is
+              drawn: never the white or the empty dark window.
 """
 
 from __future__ import annotations
@@ -122,6 +127,34 @@ ASKING = """<!doctype html>
 </script>
 """
 
+# --app: what a single-page app sends. Nothing to see until app.js has run.
+APP = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Conker test double</title>
+<link rel="stylesheet" href="/app.css">
+<body>
+<div id="root"></div>
+<script type="module" src="/app.js"></script>
+"""
+
+APP_CSS = """html { background: #fff; color: #111; font: 16px/1.5 system-ui, sans-serif }
+html.dark { background: #0b0b0c; color: #eee }
+body { margin: 0; padding: 3rem 1.5rem }
+"""
+
+APP_JS = """const seconds = __APP__
+const dark = matchMedia('(prefers-color-scheme: dark)').matches
+setTimeout(() => document.documentElement.classList.toggle('dark', dark), seconds * 1000 / 3)
+setTimeout(() => {
+  document.getElementById('root').innerHTML =
+    '<h1>Test double</h1><p>Drawn by a script ' + seconds + ' s after the page finished loading.</p>' +
+    '<p>Loaded from<br>' + location.origin + location.pathname + '</p>'
+  fetch('/report?drawn=' + encodeURIComponent('after ' + seconds + ' s'))
+}, seconds * 1000)
+"""
+
 ROUTES = {
     "/": ("text/html; charset=utf-8", PAGE),
     "/inside": ("text/html; charset=utf-8", PAGE),
@@ -132,6 +165,8 @@ ROUTES = {
     "/escaped": ("text/html; charset=utf-8", ASKING.replace("__KIND__", "escaped")),
     "/frame": ("text/html; charset=utf-8", ASKING.replace("__KIND__", "framed")),
     "/slow.js": ("text/javascript; charset=utf-8", "// took its time\n"),
+    "/app.css": ("text/css; charset=utf-8", APP_CSS),
+    "/app.js": ("text/javascript; charset=utf-8", APP_JS),
 }
 
 
@@ -140,6 +175,7 @@ class Double(ThreadingHTTPServer):
     self_drive = False
     stall = False
     slow = 0
+    app = 0
 
 
 CHECKED = ("/health", "/manifest.webmanifest")
@@ -158,8 +194,12 @@ class Handler(BaseHTTPRequestHandler):
         slow = self.server.slow if isinstance(self.server, Double) else 0
         if path == "/slow.js":
             time.sleep(slow)
+        app = self.server.app if isinstance(self.server, Double) else 0
+        if app and route[1] is PAGE:
+            route = (route[0], APP)
         self_drive = isinstance(self.server, Double) and self.server.self_drive
         body = route[1].replace("__SELF_DRIVE__", "true" if self_drive else "false")
+        body = body.replace("__APP__", str(app))
         # In the head and not deferred, so nothing of the page is drawn until it has arrived.
         body = body.replace("__SLOW__", '<script src="/slow.js"></script>' if slow else "").encode()
         self.send_response(200)
@@ -174,7 +214,7 @@ def main(argv: list[str]) -> int:
     ports = [
         arg
         for index, arg in enumerate(argv)
-        if arg.isdigit() and (index == 0 or argv[index - 1] != "--slow")
+        if arg.isdigit() and (index == 0 or argv[index - 1] not in ("--slow", "--app"))
     ]
     port = int(ports[0]) if ports else 8765
     print(
@@ -185,6 +225,8 @@ def main(argv: list[str]) -> int:
     server.stall = "--stall" in argv
     if "--slow" in argv:
         server.slow = int(argv[argv.index("--slow") + 1])
+    if "--app" in argv:
+        server.app = int(argv[argv.index("--app") + 1])
     server.serve_forever()
     return 0
 
