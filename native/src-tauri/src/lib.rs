@@ -218,7 +218,7 @@ pub fn run() {
         .setup(|app| {
             let shell = Arc::new(Shell::open(app.path().app_config_dir()?, cfg!(not(windows))));
             app.manage(shell.clone());
-            let screen = Arc::new(opening::Screen::default());
+            let screen = Arc::<opening::Screen>::default();
 
             let handle = app.handle().clone();
             let (guarding, loading, titled, asking) = (shell.clone(), shell.clone(), shell.clone(), shell.clone());
