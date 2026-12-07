@@ -6,6 +6,13 @@ which module versions a release pins.
 
 ## Unreleased
 
+## 0.6.59
+
+Beta build from main. Changes since the last tag:
+
+- feat: native shell for Android and Windows (Tauri 2) (#472)
+- fix: keep the native opening screen up until the server page has drawn (0.1.2) (#473)
+
 ## 0.6.0
 
 - **The folded update card says "Updating to X.Y.Z...".** While an update runs, the card in the Inbox no longer loses its button in silence. (#391)
