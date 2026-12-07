@@ -1,0 +1,45 @@
+name: Native shell
+
+# The shell (native/) wraps a signed-in app, so its address check and navigation guard are
+# tested on every change to it. Lint and unit tests only: the Android and Windows builds are
+# made by hand (native/README.md) until there is a signing key to build releases with.
+
+on:
+  pull_request:
+    paths: ["native/**", ".github/workflows/native.yml"]
+  push:
+    branches: [main]
+    paths: ["native/**", ".github/workflows/native.yml"]
+  workflow_dispatch:
+
+# Read-only token: this checks code; nothing here writes to the repository or packages.
+permissions:
+  contents: read
+
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: native/src-tauri
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Libraries Tauri builds against on Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test
+
+      - name: Tests with the emulator test double
+        # The feature that accepts plain http to this machine must not widen anything else.
+        run: cargo test --features test-double
