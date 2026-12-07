@@ -125,8 +125,9 @@ mod tests {
                 }
                 let request = String::from_utf8_lossy(&request).into_owned();
                 let path = request.split(' ').nth(1).unwrap_or("").to_string();
+                // Noted before the reply goes out, so the list is complete once the asker has it.
+                log.lock().unwrap().push(path.clone());
                 let _ = socket.write_all(answer(&path).as_bytes());
-                log.lock().unwrap().push(path);
             }
         });
         (address, asked)
