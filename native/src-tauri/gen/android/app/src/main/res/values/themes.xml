@@ -1,6 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Theme.conker_native" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+        <!-- What the window shows before anything is drawn in it, and behind the web view:
+             the Connect page's background, light or dark, never a white flash. -->
+        <item name="android:windowBackground">@color/conker_background</item>
     </style>
 </resources>

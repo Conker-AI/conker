@@ -6,15 +6,21 @@
 
 mod address;
 mod navigation;
+mod opening;
 mod probe;
 mod store;
 #[cfg(windows)]
 mod windows_certificates;
+#[cfg(windows)]
+mod windows_cover;
 
 use std::{
     io,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
 };
 
 use tauri::{
@@ -29,26 +35,55 @@ use navigation::Verdict;
 #[cfg(all(feature = "test-double", not(debug_assertions)))]
 compile_error!("the test-double feature accepts plain http and must never be part of a release build");
 
-/// What the shell knows: where its one file lives, which server the window may show, and the
-/// page the window last started to load.
+/// What the shell knows: where its one file lives, which server the window may show, the page
+/// the window last started to load, and whether this web view refuses a certificate that fails.
 struct Shell {
     dir: PathBuf,
     server: Mutex<Option<Url>>,
     page: Mutex<Option<Url>>,
+    certificates: AtomicBool,
 }
 
 impl Shell {
-    fn open(dir: PathBuf) -> Self {
+    /// `refuses_bad_certificates` is what is known at the start: true where the web view does
+    /// that by itself, false on Windows until windows_certificates.rs reports its handler is in.
+    fn open(dir: PathBuf, refuses_bad_certificates: bool) -> Self {
         Self {
             server: Mutex::new(store::read(&dir)),
             page: Mutex::new(None),
+            certificates: AtomicBool::new(refuses_bad_certificates),
             dir,
         }
     }
 
-    /// The saved server. A poisoned lock reads as "none", which keeps the window on the Connect page.
+    // Only Windows has to find this out after the start.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn certificates(&self, refused: bool) {
+        self.certificates.store(refused, Ordering::SeqCst);
+    }
+
+    /// Err when this web view must not be shown a server at all: a certificate that fails would
+    /// get the browser's warning page, with its link that loads the site anyway. The Connect
+    /// page turns the code into words (ui/connect.js).
+    fn usable(&self) -> Result<(), &'static str> {
+        if self.certificates.load(Ordering::SeqCst) {
+            Ok(())
+        } else {
+            Err("outdated")
+        }
+    }
+
+    /// The saved server, or none when there is none this web view may show. A poisoned lock
+    /// also reads as "none". None keeps the window on the Connect page.
     fn server(&self) -> Option<Url> {
+        self.usable().ok()?;
         self.server.lock().ok()?.clone()
+    }
+
+    /// What the Connect page is told at its start: the saved address, to show and retry.
+    fn saved(&self) -> Result<Option<String>, &'static str> {
+        self.usable()?;
+        Ok(self.server().as_ref().map(address::origin_text))
     }
 
     fn set(&self, server: Option<Url>) {
@@ -94,16 +129,18 @@ impl Shell {
     }
 }
 
-/// The saved address, for the Connect page to show and retry.
+/// The saved address, for the Connect page to show and retry, or the code for why this app
+/// cannot show a server here.
 #[tauri::command]
-fn saved_server(shell: State<'_, Arc<Shell>>) -> Option<String> {
-    shell.server().as_ref().map(address::origin_text)
+fn saved_server(shell: State<'_, Arc<Shell>>) -> Result<Option<String>, &'static str> {
+    shell.saved()
 }
 
 /// Check an address and, only if a Conker server answers there, save it and let the window go
 /// to it. Returns the origin to load, or a short code the Connect page turns into words.
 #[tauri::command]
 async fn connect(shell: State<'_, Arc<Shell>>, address: String) -> Result<String, &'static str> {
+    shell.usable()?;
     let server = address::normalise(&address).map_err(address::AddressError::code)?;
     let probed = server.clone();
     tauri::async_runtime::spawn_blocking(move || probe::check(&probed))
@@ -121,31 +158,49 @@ fn forget_server(shell: State<'_, Arc<Shell>>) -> Result<(), &'static str> {
     shell.forget().map_err(|_| "not_saved")
 }
 
-/// The navigation guard: true lets the window load the address. The runtime calls it only for
+/// The navigation guard: true lets the window load the address, and an address that belongs
+/// outside is handed to `open_outside` on the way to a no. The runtime calls the guard only for
 /// addresses it could read; the copy in native/vendor refuses the rest instead of loading them.
-fn guard(app: &AppHandle, shell: &Shell, target: &Url) -> bool {
+/// On Android a link that asks for a new window comes through here as well
+/// (ServerOnlyChromeClient.kt).
+fn guard(shell: &Shell, target: &Url, open_outside: impl FnOnce(String)) -> bool {
     match shell.verdict(target) {
         Verdict::Stay => true,
         Verdict::Outside => {
-            // Off this thread: on Android the guard runs on the UI thread, and opening a link
-            // there waits for an answer that only the UI thread can give.
-            let (app, link) = (app.clone(), target.to_string());
-            tauri::async_runtime::spawn_blocking(move || app.opener().open_url(link, None::<&str>));
+            open_outside(target.to_string());
             false
         }
         Verdict::Refuse => false,
     }
 }
 
+/// Hands a link to the system browser (or mail, or the dialler).
+fn outside(app: &AppHandle) -> impl FnOnce(String) {
+    let app = app.clone();
+    // Off this thread: on Android the guard runs on the UI thread, and opening a link there
+    // waits for an answer that only the UI thread can give.
+    move |link| {
+        drop(tauri::async_runtime::spawn_blocking(move || {
+            app.opener().open_url(link, None::<&str>)
+        }))
+    }
+}
+
+/// The second check's decision: must the window leave what it shows? `reported` is the address
+/// a page-load event named, when there was one; `shown` is where the web view says it is, or
+/// None when that is missing or cannot be read. Either one off the server is enough.
+fn must_leave(shell: &Shell, reported: Option<&Url>, shown: Option<&Url>) -> bool {
+    reported.is_some_and(|page| !shell.keeps(Some(page))) || !shell.keeps(shown)
+}
+
 /// The second check, which does not rely on the guard having been asked: look at where the
 /// window is now, and if that is neither the saved server nor the Connect page, take it to the
-/// Connect page. `reported` is the address a page-load event named, when there was one.
+/// Connect page.
 fn recheck(window: &WebviewWindow, shell: &Arc<Shell>, reported: Option<Url>) {
     let (window, shell) = (window.clone(), shell.clone());
-    // Off this thread, as in `guard`: asking the web view where it is waits for the UI thread.
+    // Off this thread, as in `outside`: asking the web view where it is waits for the UI thread.
     tauri::async_runtime::spawn_blocking(move || {
-        let reported_ok = reported.is_none_or(|page| shell.keeps(Some(&page)));
-        if !reported_ok || !shell.keeps(window.url().ok().as_ref()) {
+        if must_leave(&shell, reported.as_ref(), window.url().ok().as_ref()) {
             let _ = window.navigate(navigation::connect_page_stopped());
         }
     });
@@ -154,28 +209,39 @@ fn recheck(window: &WebviewWindow, shell: &Arc<Shell>, reported: Option<Url>) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
+        // The plugin is only the way out to the system browser. Its own click script is left
+        // out: it catches every link that asks for a new window and passes it to a command,
+        // and a server page has no commands, so those links did nothing at all. Without it they
+        // are ordinary navigations and reach `guard` like any other.
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .invoke_handler(tauri::generate_handler![saved_server, connect, forget_server])
         .setup(|app| {
-            let shell = Arc::new(Shell::open(app.path().app_config_dir()?));
+            let shell = Arc::new(Shell::open(app.path().app_config_dir()?, cfg!(not(windows))));
             app.manage(shell.clone());
+            let screen = Arc::new(opening::Screen::default());
 
             let handle = app.handle().clone();
             let (guarding, loading, titled, asking) = (shell.clone(), shell.clone(), shell.clone(), shell.clone());
+            let (paging, titling) = (screen.clone(), screen.clone());
             // The window is made here, not in tauri.conf.json, so the guard is in place before
             // the first page loads. It always starts on the Connect page, which asks to connect.
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .use_https_scheme(true)
-                .on_navigation(move |target| guard(&handle, &guarding, target))
+                .on_navigation(move |target| guard(&guarding, target, outside(&handle)))
                 .on_page_load(move |window, payload| {
                     if payload.event() == PageLoadEvent::Started {
                         loading.loading(payload.url());
                     }
+                    let finished = payload.event() == PageLoadEvent::Finished;
+                    paging.page(finished, navigation::is_connect_page(payload.url()));
                     recheck(&window, &loading, Some(payload.url().clone()));
                 })
                 // A page whose address the runtime cannot read raises no page-load event, but
                 // its title still arrives here.
-                .on_document_title_changed(move |window, _| recheck(&window, &titled, None))
+                .on_document_title_changed(move |window, title| {
+                    titling.titled(|| window.url().is_ok_and(|page| navigation::is_connect_page(&page)), &title);
+                    recheck(&window, &titled, None);
+                })
                 .on_permission_request(move |_, kind| {
                     if asking.may_ask(kind) {
                         PermissionResponse::Default
@@ -185,15 +251,17 @@ pub fn run() {
                 });
             #[cfg(desktop)]
             let window = {
-                let handle = app.handle().clone();
+                let (handle, opening) = (app.handle().clone(), shell.clone());
                 window
                     .title("Conker")
                     .inner_size(1100.0, 760.0)
                     .min_inner_size(320.0, 480.0)
+                    // On Windows the window appears once `screen` is over it (below).
+                    .visible(cfg!(not(windows)))
                     // window.open and target=_blank: never a second app window. The server's own
                     // pages open in this one, where the owner is signed in.
                     .on_new_window(move |target, _| {
-                        if guard(&handle, &shell, &target) {
+                        if guard(&opening, &target, outside(&handle)) {
                             if let Some(main) = handle.get_webview_window("main") {
                                 let _ = main.navigate(target);
                             }
@@ -203,9 +271,21 @@ pub fn run() {
             };
             let window = window.build()?;
             #[cfg(windows)]
-            windows_certificates::refuse(&window);
+            {
+                // On the main thread this has answered before the next line runs. Until it says
+                // yes the shell shows no server (`Shell::usable`).
+                windows_certificates::refuse(&window, move |refused| shell.certificates(refused));
+                screen.over(&window);
+                let (covered, shown) = (screen.clone(), window.clone());
+                window.on_window_event(move |event| match event {
+                    tauri::WindowEvent::Resized(size) => covered.fit(size.width, size.height),
+                    tauri::WindowEvent::ThemeChanged(theme) => covered.theme(&shown, *theme),
+                    _ => {}
+                });
+                window.show()?;
+            }
             #[cfg(not(windows))]
-            let _ = window;
+            let _ = (window, shell, screen);
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -213,101 +293,4 @@ pub fn run() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn url(text: &str) -> Url {
-        Url::parse(text).unwrap()
-    }
-
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("conker-shell-test-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
-    }
-
-    #[test]
-    fn change_server_revokes_the_old_origin() {
-        let shell = Shell::open(scratch("revoke"));
-        let page = url("https://example.test/chat");
-        assert_eq!(shell.verdict(&page), Verdict::Outside);
-
-        shell.remember(url("https://example.test")).unwrap();
-        shell.loading(&page);
-        assert_eq!(shell.verdict(&page), Verdict::Stay);
-        assert!(shell.keeps(Some(&page)));
-        assert!(shell.may_ask(PermissionKind::Microphone));
-
-        shell.forget().unwrap();
-        assert_eq!(shell.verdict(&page), Verdict::Outside);
-        assert_eq!(shell.verdict(&url("blob:https://example.test/1")), Verdict::Refuse);
-        assert!(!shell.keeps(Some(&page)));
-        assert!(!shell.may_ask(PermissionKind::Microphone));
-        assert_eq!(store::read(&shell.dir), None);
-
-        // A new server does not bring the old one back.
-        shell.remember(url("https://other.example.test")).unwrap();
-        assert_eq!(shell.verdict(&page), Verdict::Outside);
-        assert!(!shell.may_ask(PermissionKind::Microphone));
-        let _ = std::fs::remove_dir_all(&shell.dir);
-    }
-
-    #[test]
-    fn a_restart_knows_the_saved_server_and_forgetting_lasts() {
-        let dir = scratch("restart");
-        let page = url("https://example.test/");
-        Shell::open(dir.clone()).remember(url("https://example.test")).unwrap();
-        assert_eq!(Shell::open(dir.clone()).verdict(&page), Verdict::Stay);
-        Shell::open(dir.clone()).forget().unwrap();
-        assert_eq!(Shell::open(dir.clone()).verdict(&page), Verdict::Outside);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn only_a_page_of_the_saved_server_may_ask_for_the_microphone() {
-        let shell = Shell::open(scratch("ask"));
-        assert!(!shell.may_ask(PermissionKind::Microphone));
-        shell.remember(url("https://example.test")).unwrap();
-        // Nothing loaded yet, then the Connect page, then other sites.
-        assert!(!shell.may_ask(PermissionKind::Microphone));
-        for page in [
-            "https://tauri.localhost/index.html",
-            "https://evil.test/",
-            "https://example.test.evil.test/",
-            "https://example.test:8443/",
-            "http://example.test/",
-            "about:blank",
-        ] {
-            shell.loading(&url(page));
-            assert!(!shell.may_ask(PermissionKind::Microphone), "{page}");
-        }
-        shell.loading(&url("https://example.test/voice"));
-        assert!(shell.may_ask(PermissionKind::Microphone));
-        // The phone build is for voice only; a desktop web view asks the owner about the rest.
-        assert_eq!(shell.may_ask(PermissionKind::Camera), cfg!(not(target_os = "android")));
-        let _ = std::fs::remove_dir_all(&shell.dir);
-    }
-
-    /// The guard is only as good as the runtime that calls it. Upstream loads an address it
-    /// cannot read without asking; the copy in native/vendor refuses it. If a dependency update
-    /// ever put the registry's runtime back, Cargo.lock would name a source for it.
-    #[test]
-    fn the_patched_runtime_is_the_one_in_use() {
-        let lock = include_str!("../Cargo.lock").replace("\r\n", "\n");
-        let entry = lock
-            .split("\n\n")
-            .find(|entry| entry.contains("name = \"tauri-runtime-wry\""))
-            .expect("tauri-runtime-wry is in Cargo.lock");
-        assert!(
-            !entry.contains("source ="),
-            "tauri-runtime-wry comes from the registry again:\n{entry}"
-        );
-        let patched = include_str!("../../vendor/tauri-runtime-wry/src/lib.rs");
-        let handler = patched.split("with_navigation_handler").nth(1).expect("the navigation handler");
-        let handler = &handler[..handler.find("});").expect("the end of the handler")];
-        assert!(
-            handler.contains(".unwrap_or(false)") && !handler.contains(".unwrap_or(true)"),
-            "{handler}"
-        );
-    }
-}
+mod tests;

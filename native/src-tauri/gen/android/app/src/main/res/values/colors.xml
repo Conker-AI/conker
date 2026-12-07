@@ -7,4 +7,7 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- The Connect page's background and text (ui/connect.css); values-night has the dark pair. -->
+    <color name="conker_background">#FFFFFFFF</color>
+    <color name="conker_text">#FF262626</color>
 </resources>

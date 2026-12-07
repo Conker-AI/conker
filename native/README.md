@@ -13,6 +13,12 @@ server's version.
   address and loads it.
 - **Later launches.** It checks the saved server and loads it. If it can't be reached you get
   "Can't reach your server. Is Tailscale on?" with Retry and Change server.
+- **While it opens.** Until the server's page has loaded you see the logo and "Opening Conker…"
+  in the system's light or dark colours, not an empty page. That is a native screen laid over
+  the web view (`OpeningCover.kt` on Android, `src-tauri/src/windows_cover.rs` on Windows), and
+  `src-tauri/src/opening.rs` says when it is up: the Connect page asks for it through its title,
+  a server page finishing its load takes it down, and so do 15 seconds without one. The web
+  view and the window behind it have the same background colour.
 - No address is built in. The only thing the app stores is that one address
   (`server.txt` in the app's own folder).
 
@@ -23,12 +29,19 @@ These are the reason the shell exists as it does. Change one only with a test th
 1. **https only.** No plain http (Android: `usesCleartextTraffic` is false in debug builds too)
    and no way past a certificate error. Android's web view cancels such a page load by itself.
    WebView2 on Windows would show a warning page with "Advanced" and a link that loads the site
-   anyway, so the app cancels the load there (`src-tauri/src/windows_certificates.rs`).
+   anyway, so the app cancels the load there (`src-tauri/src/windows_certificates.rs`). If the
+   installed WebView2 is too old for the app to do that, it loads no server at all and says
+   that Windows needs an update.
 2. **One origin, checked twice.** The window only shows the Connect page and the saved server's
    origin. Before a page loads, the guard decides (`src-tauri/src/navigation.rs`): every other
    link opens in the system browser, other schemes (`javascript:`, `file:`, `data:`, `intent:`
    and so on) are dropped, and an address the app cannot read at all is refused. That last part
    needs one changed line in Tauri's runtime, kept in `vendor/` (see `vendor/README.md`).
+   A link that asks for a new window (`target="_blank"`, `window.open`) goes to the same guard:
+   the server's own pages load in the one window, other sites open in the system browser, and
+   there is never a second window. For this the opener plugin's click script is switched off in
+   `lib.rs`. It catches such links in the page and asks the app to open them, which a server
+   page may not do (rule 3), so with it on they did nothing.
    After a page starts or finishes loading, and when its title changes, the app looks at where
    the window really is; if that is not the server it takes the window back to the Connect page
    (`recheck` in `src-tauri/src/lib.rs`). The second check does not depend on the first.
@@ -68,6 +81,19 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
+
+The Kotlin rules have their own tests, which need the Android tools and so run by hand, with
+the three paths from the Android section below set:
+
+```sh
+cd gen/android && ./gradlew :app:testUniversalDebugUnitTest
+```
+
+What these cover: the decisions (which address stays, leaves or is refused, who may have the
+microphone, when the opening screen is up, when no server may load) and that the window is
+built with those functions. What they cannot cover, and what the test double below is for:
+that the web view really calls them, how the Kotlin client behaves in a real web view, the
+certificate refusal inside WebView2, and what the opening screen looks like.
 
 **Windows app:**
 
@@ -127,7 +153,8 @@ speaks plain http on this machine. A normal build refuses it, so build with the 
 feature, which additionally accepts `http://` to `127.0.0.1`, `10.0.2.2` and `localhost` and
 nothing else. It does not compile in a release build, and it must never be handed to anyone.
 On Android it installs as its own app, "Conker TEST" (`io.github.conkerai.conker.testdouble`),
-so it cannot be mistaken for the real one or replace it.
+so it cannot be mistaken for the real one or replace it. The Android build wants the feature and
+the Gradle property together and stops if it gets only one (`build.rs`).
 
 ```sh
 python ../test-double/serve.py 8791
@@ -137,21 +164,24 @@ adb reverse tcp:8791 tcp:8791
 ```
 
 The double's page shows whether an app command from a server page was refused (it must be), and
-has things to try: a link to another site, two links whose addresses the app cannot read (the
-window must stay where it is), a framed page from another origin that asks for the microphone
-(it must be refused), a file picker, a download and a microphone button. The page reports
-results back to the double, so its log shows them. `serve.py --stall` passes the check and then
-never answers, to see the Connect page give up after 15 seconds. On Windows,
+has things to try: a link to another site, the same in a new window and opened by a script (all
+three must open the browser), a page of the server in a new window (it must load in the app),
+three links whose addresses the app cannot read, one of them in a new window (the window must
+stay where it is), a framed page from another origin that asks for the microphone (it must be
+refused), a file picker, a download and a microphone button. The page reports results back to
+the double, so its log shows them. `serve.py --stall` passes the check and then never answers,
+to see the Connect page give up after 15 seconds. `serve.py --slow 8` sends a page that draws
+nothing for 8 seconds, to see the opening screen stay up until it has. On Windows,
 `cargo build --features test-double` and connect to `http://127.0.0.1:8791`;
 `serve.py 8791 --self-drive` makes the page open a "new window" by itself, which must load in
 the same window, and then follow an unreadable link, which must not load.
 
 ## Known gaps
 
-- **Links that open a new window, on Android.** A link with `target="_blank"` does nothing in
-  the Android app: it neither loads nor opens the browser (seen on an emulator, web view 153).
-  Conker's answers use such links for other sites. Plain links to other sites open the browser;
-  `window.open` to the server's own pages loads in the app.
+- **The first moment on Android.** Android shows its own launch screen (the icon on the same
+  background) until the app's code runs, about two seconds on a slow emulator. "Opening
+  Conker…" follows it. On Windows the window appears about a second after the start, already
+  showing the screen.
 - **Changing a server that works.** "Change server" only shows when the saved server can't be
   reached. Otherwise clear the app's storage (Android) or delete `server.txt` (Windows).
 - **A page that fails after connecting, on Android.** If the server stops answering while you

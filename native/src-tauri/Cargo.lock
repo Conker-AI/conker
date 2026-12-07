@@ -528,7 +528,7 @@ dependencies = [
 
 [[package]]
 name = "conker-native"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rcgen",
  "rustls",
@@ -539,6 +539,7 @@ dependencies = [
  "ureq",
  "url",
  "webview2-com",
+ "windows",
  "windows-core",
 ]
 

@@ -4,16 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Conker</title>
+<!-- The title tells the app whether this page is waiting (src-tauri/src/opening.rs). -->
+<title>Opening Conker…</title>
 <link rel="stylesheet" href="connect.css">
 </head>
 <body>
 <main>
 <img src="conker.png" alt="">
 
-<!-- Shown while a saved server is being checked, so the form does not flash on every launch. -->
+<!-- Shown while the server is being checked and opened, so the form does not flash on every launch. -->
 <section id="waiting" aria-live="polite">
-<h1>Connecting…</h1>
+<h1>Opening Conker…</h1>
 </section>
 
 <section id="setup" hidden>

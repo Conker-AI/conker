@@ -1,6 +1,6 @@
 [package]
 name = "conker-native"
-version = "0.1.0"
+version = "0.1.1"
 description = "Conker's native shell: an app window onto your own Conker server"
 license = "AGPL-3.0-only"
 edition = "2021"
@@ -24,22 +24,32 @@ url = "2"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
-# Windows only, to cancel page loads whose certificate fails (src/windows_certificates.rs).
-# Both are already part of Tauri's own build; the versions follow Tauri's.
+# Windows only: to cancel page loads whose certificate fails (src/windows_certificates.rs) and
+# to paint the "Opening Conker…" screen (src/windows_cover.rs). All three are already part of
+# Tauri's own build; the versions follow Tauri's.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows-core = "0.62"
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_LibraryLoader",
+  "Win32_UI_HiDpi",
+  "Win32_UI_WindowsAndMessaging",
+] }
 
 [dev-dependencies]
 # Tests only: a throwaway certificate, made in memory, for a server the check must not trust.
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 
 [features]
-# Emulator smoke tests only: also accepts plain http to this machine. Refused in release builds.
+# Emulator smoke tests only: also accepts plain http to this machine. Refused in release builds,
+# and an Android build must ask for it in Gradle as well (build.rs).
 test-double = []
 
-# Until there is a signing key, the debug build is the APK that goes on a phone (README), so it
-# is kept small: without debug info an APK is a fraction of the size.
+# Debug builds are for the emulator and for trying things on this machine; the APK and the exe
+# that go to a person are release builds (README). No debug info, so these stay quick to build
+# and to install on an emulator.
 [profile.dev]
 debug = false
 

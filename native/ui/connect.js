@@ -10,6 +10,7 @@ const WORDS = {
   unreachable: 'Can’t reach that address. Check the spelling, and that Tailscale is on.',
   not_conker: 'Something answered at that address, but it isn’t Conker.',
   not_saved: 'Couldn’t save the address on this device. Try again.',
+  outdated: 'Update Microsoft Edge WebView2 on this PC, then open Conker again.',
 }
 
 // The screen with Retry and Change server says one of two things.
@@ -20,8 +21,19 @@ const STOPPED = {
   hint: 'Conker only shows your own server, so it brought you back here.',
   retry: 'Open Conker',
 }
+// Windows only: the part of Windows that shows web pages cannot be made to refuse an unsafe
+// connection, so the app shows no server at all (src-tauri/src/windows_certificates.rs).
+// Nothing to retry or change here; the buttons are hidden.
+const OUTDATED = {
+  title: 'Windows needs an update',
+  hint: 'Conker shows your server with a part of Windows called Microsoft Edge WebView2. The one on this PC is too old to keep the connection safe. Update Microsoft Edge WebView2, then open Conker again.',
+  retry: '',
+}
 // How long the server's first page may take to replace this one.
 const LOAD_TIMEOUT = 15000
+// This page's title while it waits. The app reads it: while the title says this, its own
+// "Opening Conker…" screen stays over the window (src-tauri/src/opening.rs).
+const OPENING = 'Opening Conker…'
 
 const $ = id => document.getElementById(id)
 const sections = ['waiting', 'setup', 'unreachable']
@@ -29,6 +41,7 @@ let saved = null
 
 function show(name) {
   for (const id of sections) $(id).hidden = id !== name
+  document.title = name === 'waiting' ? OPENING : 'Conker'
 }
 
 function showError(code) {
@@ -42,6 +55,7 @@ function showUnreachable(words = UNREACHABLE) {
   $('hint').textContent = words.hint
   $('retry').textContent = words.retry
   $('saved').textContent = saved
+  $('retry').hidden = $('change').hidden = words === OUTDATED
   show('unreachable')
   $('unreachable-title').focus()
 }
@@ -55,6 +69,7 @@ function resetForm() {
 // Checks the address in the app, saves it, and hands the window to that server.
 async function connect(address) {
   saved = await invoke('connect', { address })
+  show('waiting')
   // replace(), so Back never lands on this page again.
   window.location.replace(saved + '/')
   // The check passed, but the page itself can still fail to load or be stopped. If this page
@@ -66,8 +81,8 @@ async function openSaved() {
   show('waiting')
   try {
     await connect(saved)
-  } catch {
-    showUnreachable()
+  } catch (code) {
+    showUnreachable(code === 'outdated' ? OUTDATED : UNREACHABLE)
   }
 }
 
@@ -99,7 +114,12 @@ $('change').addEventListener('click', async () => {
 })
 
 async function start() {
-  saved = await invoke('saved_server').catch(() => null)
+  try {
+    saved = await invoke('saved_server')
+  } catch (code) {
+    if (code === 'outdated') return showUnreachable(OUTDATED)
+    saved = null
+  }
   if (saved && window.location.hash === '#stopped') {
     // Sent back here by the app. Wait for a tap instead of going straight to the server again.
     window.history.replaceState(null, '', window.location.pathname)
