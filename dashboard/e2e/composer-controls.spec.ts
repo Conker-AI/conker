@@ -118,21 +118,25 @@ test('the Thinking chip shows what Auto chose and why, a changed chip shows Cust
   const errors = await open(page, '/chat')
   await page.getByRole('textbox').first().fill('Compare these two contracts and tell me which one is riskier for me')
   await expect(page.getByRole('button', { name: /^Mode: Auto · / })).toBeVisible({ timeout: 10_000 })
-  await page.getByRole('button', { name: 'Think first: On (auto)' }).click()
+  // The group's button names what is set inside it, so nothing is hidden.
+  await page.getByRole('button', { name: 'Answer: Think first: On (auto)' }).click()
+  await page.getByRole('button', { name: 'Think first: On (auto)', exact: true }).click()
   await expect(page.getByText('Auto chose this:')).toBeVisible()
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   // The old Mode popover held Think, Complexity and Research switches; it now holds the presets only.
   await page.getByRole('button', { name: /^Mode: / }).click()
   await expect(page.getByRole('radio', { name: /Fast/ })).toBeVisible()
   await expect(page.getByRole('switch')).toHaveCount(0)
   await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Answer(:|$)/ }).click()
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByRole('radio', { name: 'Web' }).click()
   await expect(page.getByRole('button', { name: /^Mode: Custom/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Search: Web' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Search: Web', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Back to Auto' }).click()
   await expect(page.getByRole('button', { name: /^Mode: Auto · / })).toBeVisible({ timeout: 10_000 })
-  await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Answer.*Search: Web/ })).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
@@ -169,7 +173,7 @@ for (const width of [320, 390]) {
     const errors = await open(page, '/chat')
     await expect(modelButton(page)).toHaveAccessibleName('Answer model: Sonnet 5.5')
     await expect(modelButton(page)).toContainText('Sonnet 5.5')
-    // The call buttons are real toolbar buttons, not folded into More options, at the smallest width too.
+    // The call buttons are real toolbar buttons, not folded into Options, at the smallest width too.
     await expect(page.getByRole('button', { name: /^Voice call/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Video call/ })).toBeVisible()
     // On touch, a toolbar button's tap area is 44 px: the point 4 px above a 32 px button still lands on it.
@@ -221,3 +225,33 @@ for (const width of [320, 390, 1280]) {
     expect(errors).toEqual([])
   })
 }
+
+test('an open chat groups its controls under Prompt, Answer and Access, each row with its name', async ({ page }) => {
+  const errors = await open(page, '/chat?session=ses_1111111111111111')
+  const form = page.getByRole('form', { name: 'Message composer' })
+  for (const [group, rows] of [
+    ['Prompt', ['Template', 'Skills']],
+    ['Answer', ['Search', 'Think first', 'Output']],
+    ['Access', ['Access', 'Private chat']],
+  ] as const) {
+    await form.getByRole('button', { name: new RegExp(`^${group}(:|$)`) }).click()
+    const menu = page.getByRole('group', { name: group, exact: true })
+    for (const row of rows) await expect(menu.getByText(row).last()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+  }
+  expect(errors).toEqual([])
+})
+
+test('on a phone one Options button holds every group, and a choice made there is named on it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const errors = await open(page, '/chat?session=ses_1111111111111111')
+  await page.getByRole('button', { name: /^Options/ }).click()
+  for (const group of ['Prompt', 'Answer', 'Access']) await expect(page.getByRole('group', { name: group, exact: true })).toBeVisible()
+  await page.getByRole('group', { name: 'Answer', exact: true }).getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByRole('radio', { name: 'Web' }).click()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: /^Options: .*Search: Web/ })).toBeVisible()
+  expect(errors).toEqual([])
+})

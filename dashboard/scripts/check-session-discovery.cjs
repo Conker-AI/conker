@@ -121,7 +121,10 @@ async function controllerCases() {
 
 function collectionCases() {
   const shell = fs.readFileSync(path.join(root, 'src/components/gateway/workspace-shell.tsx'), 'utf8')
-  assert.match(shell, /!forgotten\.includes\(requested\)/, 'The chat context panel never opens a forgotten conversation')
+  const openChat = fs.readFileSync(path.join(root, 'src/components/gateway/open-chat-view.tsx'), 'utf8')
+  assert.match(openChat, /const view = visible && !knownForgotten \? /, 'A chat page never opens a forgotten conversation')
+  assert.match(openChat, /const pages = knownForgotten \? \[\]/, 'A forgotten conversation offers no pages')
+  assert.match(openChat, /const menuViews = knownForgotten \? \[\]/, 'A forgotten conversation offers no page links in its menu')
   assert.doesNotMatch(shell, /\.listSessions\(|title: session\.title/, 'The shell keeps no private title cache')
   for (const name of ['runtime-workspace']) {
     const content = fs.readFileSync(path.join(root, `src/components/gateway/${name}.tsx`), 'utf8')

@@ -202,46 +202,46 @@ describe('ChatComposerFrame: items on the bar', () => {
   const frame = (settings: React.ReactNode) =>
     render(<ChatComposerFrame id="c" label="Message" placeholder="Write" value="" onChange={() => undefined} onSend={() => undefined} disabled={false} actions={<button type="button">Dictate</button>} settings={settings} />)
 
-  it('keeps registered items on the bar until the bar is measured as too narrow', () => {
-    frame(<Item label="Search" value="Search: Web" />)
-    expect(screen.getByRole('button', { name: 'Search' })).not.toBeNull()
-    expect(screen.queryByRole('button', { name: /^More options/ })).toBeNull()
+  it('puts related items behind one named button on a wide bar', async () => {
+    stubResizeObserver(900)
+    frame(<Item label="Search" value={null} />)
+    const group = await screen.findByRole('button', { name: 'Answer' })
+    expect(screen.queryByRole('button', { name: /^Options/ })).toBeNull()
+    fireEvent.click(group)
+    expect(await screen.findByRole('button', { name: 'Search' })).not.toBeNull()
   })
 
-  it('folds an item into a "More options" button that names what is set, when the bar is narrow', async () => {
-    stubResizeObserver(300)
+  it('names what is set inside a closed group on its button', async () => {
+    stubResizeObserver(900)
     frame(
       <>
         <Item label="Search" value="Search: Web" />
         <Spare label="Think" />
       </>,
     )
-    const more = await screen.findByRole('button', { name: 'More options: Think is on · Search: Web' })
-    expect(more.getAttribute('title')).toBe('Think is on · Search: Web')
-    // Folded items stay mounted so they keep reporting; the bar itself no longer shows them.
-    expect(screen.getByText('Think is on · Search: Web', { selector: 'p' })).not.toBeNull()
+    expect(await screen.findByRole('button', { name: 'Answer: Search: Web · Think is on' })).not.toBeNull()
   })
 
-  it('names the fold with plain "More options" while the folded items have nothing set', async () => {
-    stubResizeObserver(300)
+  it('shows no button for a group without controls', async () => {
+    stubResizeObserver(900)
     frame(<Item label="Search" value={null} />)
-    const more = await screen.findByRole('button', { name: 'More options' })
-    expect(more.getAttribute('title')).toBeNull()
-    expect(screen.queryByText(/ · /)).toBeNull()
+    await screen.findByRole('button', { name: 'Answer' })
+    expect(screen.queryByRole('button', { name: 'Prompt' })).toBeNull()
+  })
+
+  it('puts every group behind one Options button, under its own heading, when the bar is narrow', async () => {
+    stubResizeObserver(300)
+    frame(<Item label="Search" value="Search: Web" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Options: Search: Web' }))
+    expect(screen.queryByRole('button', { name: /^Answer/ })).toBeNull()
+    expect(within(await screen.findByRole('group', { name: 'Answer' })).getByRole('button', { name: 'Search' })).not.toBeNull()
   })
 
   it('keeps the owner’s own actions on the bar however narrow it gets', async () => {
     stubResizeObserver(300)
     frame(<Item label="Search" value="Search: Web" />)
-    await screen.findByRole('button', { name: /^More options/ })
+    await screen.findByRole('button', { name: /^Options/ })
     const bar = screen.getByRole('button', { name: 'Dictate' }).parentElement!
     expect(within(bar).getByRole('button', { name: 'Dictate' })).not.toBeNull()
-  })
-
-  it('does not fold anything on a wide bar', async () => {
-    stubResizeObserver(900)
-    frame(<Item label="Search" value="Search: Web" />)
-    await screen.findByRole('button', { name: 'Search' })
-    expect(screen.queryByRole('button', { name: /^More options/ })).toBeNull()
   })
 })

@@ -40,10 +40,16 @@ test('the composer popovers speak plainly', async ({ page }) => {
   const errors = await open(page, '/chat')
   await page.getByRole('textbox').first().fill('Compare these two contracts and tell me which one is riskier for me')
   await expect(page.getByRole('button', { name: /^Mode: Auto · / })).toBeVisible({ timeout: 10_000 })
-  for (const name of [/^Mode: /, /^Private chat/, /^Think first/]) {
+  for (const [name, group] of [
+    [/^Mode: /, null],
+    [/^Private chat/, /^Access(:|$)/],
+    [/^Think first/, /^Answer(:|$)/],
+  ] as const) {
+    if (group) await page.getByRole('button', { name: group }).click()
     await page.getByRole('button', { name }).first().click()
     const text = await page.locator('[data-slot="popover-popup"]').last().innerText()
     await page.keyboard.press('Escape')
+    if (group) await page.keyboard.press('Escape')
     expect(text.match(sweepWords)?.[0] ?? null, `a word from the sweep in the ${String(name)} popover`).toBeNull()
     expect(text.match(engineerWords)?.[0] ?? null, `an engineer word in the ${String(name)} popover`).toBeNull()
     expect(text).not.toMatch(/\broute\b/i)

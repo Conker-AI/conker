@@ -11,9 +11,10 @@ import { chatFeatureMessage } from '@/lib/gateway/chat-feature-errors'
 import type { ChatContextClient, ChatContextSettings, ContextItem, ContextItems, ContextPolicy } from '@/lib/gateway/chat-context'
 import { gatewayError } from '@/lib/gateway/transport'
 import { ChatFeatureError } from '@/components/chat/chat-feature-error'
+import { ViewCard } from './view-card'
 
 const defaults = { window: '128000', reserve: '4096', other: '0' }
-type Section = 'settings' | 'rules' | 'decisions' | 'questions' | 'add'
+type Section = 'settings' | 'limits' | 'rules' | 'decisions' | 'questions' | 'add'
 const ruleWords: [string, string][] = [
   ['keep-exact', 'always kept exactly'],
   ['exclude', 'left out'],
@@ -24,24 +25,11 @@ const stateWords: Record<string, string> = { withdrawn: 'Withdrawn', superseded:
 
 const toNumber = (text: string) => (text.trim() === '' ? Number.NaN : Number(text))
 
-function Group({ title, description, error, children }: { title: string; description: string; error?: string; children: ReactNode }) {
-  return (
-    <section className="space-y-2">
-      <div>
-        <h3 className="text-sm font-medium">{title}</h3>
-        <p className="text-xs text-muted-foreground">{description}</p>
-      </div>
-      {children}
-      {error && <ChatFeatureError text={error} />}
-    </section>
-  )
-}
-
 function ItemRow({ item, children }: { item: ContextItem; children?: ReactNode }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-md bg-muted px-3 py-2">
+    <li className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg bg-muted px-4 py-3">
       <div className="min-w-0 flex-1 basis-40">
-        <p className="break-words text-sm">{item.text}</p>
+        <p className="break-words">{item.text}</p>
         {item.author === 'ai' && <p className="text-xs text-muted-foreground">Conker</p>}
       </div>
       {children && <div className="flex shrink-0 gap-1">{children}</div>}
@@ -50,7 +38,7 @@ function ItemRow({ item, children }: { item: ContextItem; children?: ReactNode }
 }
 
 /** Instructions, token budget, message rules and the decisions and open questions Conker keeps for this chat. */
-export function ContextSettingsPanel({ client, sessionId, disabled, onChanged }: { client: ChatContextClient; sessionId: string; disabled: boolean; onChanged: () => void }) {
+export function ContextSettingsPanel({ client, sessionId, disabled, onChanged, onSaved }: { client: ChatContextClient; sessionId: string; disabled: boolean; onChanged: () => void; onSaved: (revision: number) => void }) {
   const ids = useId()
   const [settings, setSettings] = useState<ChatContextSettings | null>(null)
   const [items, setItems] = useState<ContextItems | null>(null)
@@ -137,7 +125,9 @@ export function ContextSettingsPanel({ client, sessionId, disabled, onChanged }:
         </Button>
       </div>
     ) : (
-      <p className="text-sm text-muted-foreground">Loading context settings…</p>
+      <p role="status" className="text-muted-foreground">
+        Loading context settings…
+      </p>
     )
   }
 
@@ -154,8 +144,9 @@ export function ContextSettingsPanel({ client, sessionId, disabled, onChanged }:
     otherText !== (policy ? String(policy.budget.otherInputTokens) : defaults.other)
   const locked = disabled || busy
 
-  const save = () =>
-    write('settings', async () => {
+  // Instructions and limits are one saved record, so either Save writes both.
+  const save = (section: 'settings' | 'limits') =>
+    write(section, async () => {
       const saved = await client.save(
         sessionId,
         {
@@ -167,6 +158,7 @@ export function ContextSettingsPanel({ client, sessionId, disabled, onChanged }:
       )
       setSettings(saved)
       fillForm(saved.policy)
+      onSaved(saved.revision)
     })
   const clearRules = () =>
     write('rules', async () => {
@@ -196,48 +188,15 @@ export function ContextSettingsPanel({ client, sessionId, disabled, onChanged }:
   const earlier = items.items.filter(item => !decisions.includes(item) && !questions.includes(item))
 
   return (
-    <div className="space-y-6">
-      <Group title="Instructions for this chat" description="Conker follows these in this chat only.">
+    <>
+      <ViewCard title="Instructions for this chat" description="Conker follows these in this chat only." error={errors.settings}>
         <Textarea value={instructions} onChange={event => setInstructions(event.target.value)} rows={4} maxLength={16000} disabled={locked} aria-label="Instructions for this chat" placeholder="For example: answer in short bullet points." />
-      </Group>
-
-      <Group title="Budget" description="How much Conker may read at once, in tokens." error={errors.settings}>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {(
-            [
-              ['window', 'Context window', windowText, setWindowText],
-              ['reserve', 'Kept for the answer', reserveText, setReserveText],
-              ['other', 'Other input', otherText, setOtherText],
-            ] as const
-          ).map(([key, label, value, set]) => (
-            <div key={key} className="space-y-1">
-              <Label htmlFor={`${ids}-${key}`} className="text-xs">
-                {label}
-              </Label>
-              <Input id={`${ids}-${key}`} type="number" inputMode="numeric" value={value} onChange={event => set(event.target.value)} disabled={locked} aria-invalid={key === 'reserve' && reserveTooBig ? true : undefined} />
-            </div>
-          ))}
-        </div>
-        {reserveTooBig && (
-          <p role="alert" className="text-xs text-destructive-foreground">
-            The room kept for the answer must be smaller than the context window.
-          </p>
-        )}
-        <Button size="sm" onClick={save} disabled={locked || !changed || !valid}>
+        <Button size="sm" onClick={() => save('settings')} disabled={locked || !changed || !valid}>
           Save
         </Button>
-      </Group>
+      </ViewCard>
 
-      <Group title="Message rules" description="How single messages are treated when Conker builds its context." error={errors.rules}>
-        <p className="text-sm text-muted-foreground">{ruleSummary || 'No message rules.'}</p>
-        {ruleSummary && (
-          <Button variant="outline" size="sm" onClick={() => setConfirmClear(true)} disabled={locked}>
-            Clear rules
-          </Button>
-        )}
-      </Group>
-
-      <Group title="Decisions" description="What Conker treats as settled in this chat." error={errors.decisions}>
+      <ViewCard title="Decisions" description="What Conker treats as settled in this chat." error={errors.decisions}>
         {decisions.length ? (
           <ul className="space-y-1.5">
             {decisions.map(item => (
@@ -251,9 +210,9 @@ export function ContextSettingsPanel({ client, sessionId, disabled, onChanged }:
         ) : (
           <p className="text-sm text-muted-foreground">No decisions yet.</p>
         )}
-      </Group>
+      </ViewCard>
 
-      <Group title="Open questions" description="What is still unsettled in this chat." error={errors.questions}>
+      <ViewCard title="Open questions" description="What is still unsettled in this chat." error={errors.questions}>
         {questions.length ? (
           <ul className="space-y-1.5">
             {questions.map(item => (
@@ -270,7 +229,7 @@ export function ContextSettingsPanel({ client, sessionId, disabled, onChanged }:
         ) : (
           <p className="text-sm text-muted-foreground">No open questions.</p>
         )}
-      </Group>
+      </ViewCard>
 
       {earlier.length > 0 && (
         <Collapsible className="space-y-1.5">
@@ -291,7 +250,7 @@ export function ContextSettingsPanel({ client, sessionId, disabled, onChanged }:
         </Collapsible>
       )}
 
-      <Group title="Add" description="Write down a decision or a question for this chat." error={errors.add}>
+      <ViewCard title="Add" description="Write down a decision or a question for this chat." error={errors.add}>
         <SegmentedControl size="sm" role="radiogroup" aria-label="What to add">
           {(
             [
@@ -323,7 +282,43 @@ export function ContextSettingsPanel({ client, sessionId, disabled, onChanged }:
             Add
           </Button>
         </form>
-      </Group>
+      </ViewCard>
+
+      <ViewCard title="Limits" description="How much Conker may read at once, in tokens (about four letters each)." error={errors.limits}>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {(
+            [
+              ['window', 'Context window', windowText, setWindowText],
+              ['reserve', 'Kept for the answer', reserveText, setReserveText],
+              ['other', 'Other input', otherText, setOtherText],
+            ] as const
+          ).map(([key, label, value, set]) => (
+            <div key={key} className="space-y-1">
+              <Label htmlFor={`${ids}-${key}`} className="text-xs">
+                {label}
+              </Label>
+              <Input id={`${ids}-${key}`} type="number" inputMode="numeric" value={value} onChange={event => set(event.target.value)} disabled={locked} aria-invalid={key === 'reserve' && reserveTooBig ? true : undefined} />
+            </div>
+          ))}
+        </div>
+        {reserveTooBig && (
+          <p role="alert" className="text-xs text-destructive-foreground">
+            The room kept for the answer must be smaller than the context window.
+          </p>
+        )}
+        <Button size="sm" onClick={() => save('limits')} disabled={locked || !changed || !valid}>
+          Save
+        </Button>
+      </ViewCard>
+
+      <ViewCard title="Message rules" description="How single messages are treated when Conker builds its context." error={errors.rules}>
+        <p className="text-sm text-muted-foreground">{ruleSummary || 'No message rules.'}</p>
+        {ruleSummary && (
+          <Button variant="outline" size="sm" onClick={() => setConfirmClear(true)} disabled={locked}>
+            Clear rules
+          </Button>
+        )}
+      </ViewCard>
 
       <AlertDialog open={confirmClear} onOpenChange={setConfirmClear}>
         <AlertDialogContent>
@@ -344,6 +339,6 @@ export function ContextSettingsPanel({ client, sessionId, disabled, onChanged }:
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   )
 }
