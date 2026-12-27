@@ -70,7 +70,7 @@ async function steps(context, width, theme) {
   const answer = page.getByRole('article', { name: /^assistant message/ }).first()
   await answer.waitFor()
   await answer.getByText(/qwen2\.5:3b · \d+ s · 1\.6k tokens · free/).waitFor()
-  if (!phone) assert.deepEqual(await page.locator('[data-conversation-view]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-conversation-view'))), ['context', 'logs'], 'only the chosen views')
+  if (!phone) assert.deepEqual(await page.locator('[data-slot="appbar-sections"] a').allInnerTexts(), ['Chat', 'Context', 'Logs'], 'only the chosen views')
   await snap('4-chat-details-views')
 
   // A template: the empty required field is said, and no longer holds the message back.
@@ -78,16 +78,16 @@ async function steps(context, width, theme) {
   await advanced()
   await toggle('prompts.required_fields')
   await go('/chat')
-  // Narrow message boxes fold the template picker into "More options".
-  const more = page.getByRole('form', { name: 'Message composer' }).getByRole('button', { name: /^More options/ })
+  // The template picker is in the Prompt group, or in Options on a narrow message box.
+  const more = page.getByRole('form', { name: 'Message composer' }).getByRole('button', { name: /^(Prompt|Options)(:|$)/ })
   await page.getByRole('form', { name: 'Message composer' }).waitFor()
-  await page.waitForTimeout(1000) // the toolbar measures itself once, then folds what does not fit
+  await page.waitForTimeout(1000) // the toolbar measures itself once, then groups its controls
   const folded = await more.isVisible()
   if (folded) await more.click()
   await page.getByRole('button', { name: 'Prompt template: none' }).filter({ visible: true }).first().click()
   await page.getByRole('menuitem', { name: /^Research/ }).click()
   await page.getByText('Still empty: Subject. You can send without them.').waitFor()
-  if (folded) { await page.keyboard.press('Escape'); await page.getByRole('dialog', { name: 'More options' }).waitFor({ state: 'hidden' }).catch(() => {}) }
+  if (folded) { await page.keyboard.press('Escape'); await page.getByRole('dialog', { name: /^(Prompt|Options)$/ }).waitFor({ state: 'hidden' }).catch(() => {}) }
   await snap('5-chat-template-optional', true)
   await page.getByRole('button', { name: 'Leave template' }).click()
 

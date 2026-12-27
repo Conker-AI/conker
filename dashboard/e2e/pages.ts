@@ -29,7 +29,15 @@ export function card(page: Page, title: string) {
 }
 
 // Screens reached from a link on another page are listed by hand.
-const linked = ['/memory?view=care', '/memory?view=beliefs', '/chat?session=ses_1111111111111111', '/share']
+const linked = [
+  '/memory?view=care',
+  '/memory?view=beliefs',
+  '/chat?session=ses_1111111111111111',
+  '/chat?session=ses_1111111111111111&view=context',
+  '/chat?session=ses_1111111111111111&view=thinking',
+  '/chat?session=ses_1111111111111111&view=logs',
+  '/share',
+]
 /** Every place and tab in the navigation table, plus the linked screens. */
 export const allPlaces = [
   ...new Set([

@@ -1,5 +1,5 @@
-// The composer toolbar: Agent, Mode, voice typing and Send stay on the bar; each other control is its own compact
-// item that folds into one "…" overflow menu in a fixed order when the bar gets narrow; worded starters; no stray box.
+// The composer toolbar: Mode, Agent, Model, voice typing and Send stay on the bar; every other control is a labelled
+// row in one named group (Prompt, Answer, Access), or in one Options menu on a narrow bar; worded starters; no stray box.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -30,14 +30,14 @@ assert.equal(new Set(keys).size, keys.length, 'Every control keeps a unique key'
 assert.ok(keys.some(key => key.includes('access')) && keys.some(key => key.includes('privacy')), 'Explicit keys survive, so a chat switch remounts its controls')
 assert.deepEqual(items.splitComposerItems(null, null), { items: [], actions: [] })
 
-// Fold order: every item but the model folds below its own width, the least used first.
-assert.deepEqual(Object.keys(items.FOLD_BELOW).sort(), items.composerItemIds.filter(id => id !== 'model').sort(), 'Every item except the model has a fold width')
-assert.ok(!('model' in items.FOLD_BELOW), 'The model never folds')
-assert.ok(items.FOLD_BELOW.incognito > items.FOLD_BELOW.access && items.FOLD_BELOW.output > items.FOLD_BELOW.access, 'Incognito folds first')
-assert.ok(Object.entries(items.FOLD_BELOW).every(([id, width]) => id === 'media' || width > items.FOLD_BELOW.media), 'The call buttons fold last, after every other item')
+// Groups: every item but the single controls belongs to exactly one named group.
+const grouped = items.composerGroups.flatMap(group => group.items)
+assert.equal(new Set(grouped).size, grouped.length, 'No control stands in two groups')
+assert.deepEqual(items.composerItemIds.filter(id => !grouped.includes(id)), ['model', 'media', 'enhance'], 'Only the model, the call buttons and Improve my prompt stand alone')
+assert.deepEqual(items.composerGroups.map(group => group.label), ['Prompt', 'Answer', 'Access'])
 assert.ok(!items.composerItemIds.includes('effort'), 'Effort is no toolbar item: it lives in the model menu')
 
-// The fold line and overflow name only what differs from a default, in bar order.
+// The group buttons name only what differs from a default, in bar order.
 let values = {}
 values = items.withItemValue(values, 'incognito', 'Incognito')
 values = items.withItemValue(values, 'think', 'Think')
@@ -48,18 +48,17 @@ values = items.withItemValue(values, 'think', null)
 values = items.withItemValue(values, 'model', '')
 assert.deepEqual(items.itemSummary(values), ['Incognito'], 'Back to default is no longer named')
 
-// The frame: no single More dialog; one measured row that never wraps; the overflow stays mounted.
+// The frame: named groups on a measured row; the menus stay mounted.
 const composer = read('src/components/chat/composer.tsx')
-assert.doesNotMatch(composer, /ComposerMore|>More</, 'No single More dialog')
+assert.doesNotMatch(composer, /ComposerMore|>More<|MoreHorizontal/, 'No unnamed "…" menu')
 assert.match(composer, /new ResizeObserver\(/, 'The toolbar width is measured')
-assert.match(composer, /id !== 'model' && toolbarWidth < FOLD_BELOW\[id\]/, 'Items fold by the measured width; the model never folds')
-assert.match(composer, /portalProps=\{\{ keepMounted: true \}\}/, 'Folded controls stay mounted, so they keep their state and values')
-assert.match(composer, /aria-label="More options"/)
-assert.match(composer, /<MoreHorizontal /, 'The overflow is a plain "…" button')
+assert.match(composer, /toolbarWidth < ONE_MENU_BELOW/, 'A narrow bar puts the groups behind one Options button')
+assert.match(composer, /portalProps=\{\{ keepMounted: true \}\}/, 'Closed controls stay mounted, so they keep their state and values')
 assert.match(composer, /ref=\{toolbar\} className="flex min-w-0 flex-wrap/, 'The toolbar row wraps instead of letting controls overlap')
-assert.match(composer, /\{controls\}\{onBar\}/, 'Controls and items share the one wrapping row, so the actions sit after the last of them')
+const workspace = read('src/components/gateway/workspace.tsx')
+for (const [name, id] of [['GatewaySessionAccessControl', 'access'], ['GatewayPrivacyControl', 'incognito']]) assert.match(workspace, new RegExp(`composerItem\\(${name}, '${id}'\\)`), `The lazy ${name} joins its group too`)
 assert.match(composer, /<ComposerItemContext\.Provider value=\{report\}>/)
-assert.match(composer, /<div className="ml-auto flex shrink-0 items-center gap-1 pointer-coarse:gap-3">\{bar\}<\/div>/, 'Voice typing and Send (or Stop) stay at the end of the bar')
+assert.match(composer, /<div className="ml-auto flex shrink-0 items-center gap-1 pointer-coarse:gap-3">\{single\('media'\)\}\{single\('enhance'\)\}\{bar\}<\/div>/, 'Voice typing and Send (or Stop) stay at the end of the bar')
 // The ui Textarea styles its wrapper span; the composer drops that box and styles the field itself.
 assert.match(composer, /<Textarea [^\n]*unstyled className="block \[&>textarea\]:[^"]*\[&>textarea\]:resize-none/, 'No square box around the text box and no resize grip')
 assert.doesNotMatch(composer, /className="max-h-\[min[^"]*rounded-none border-0/, 'Field styles never go to the wrapper again')
@@ -86,4 +85,4 @@ assert.match(extras, /\{starters\.map\(item => <Button key=\{item\.label\} type=
 assert.doesNotMatch(extras, /Tooltip|aria-label=\{item\.label\}/, 'No icon-only starters behind tooltips')
 assert.equal((extras.match(/\{ label: '/g) ?? []).length, 5)
 
-console.log('Composer: one item per control, folded into "…" by width in a fixed order, values named; worded starters; no stray box passed.')
+console.log('Composer: one item per control, in named groups, values named; worded starters; no stray box passed.')

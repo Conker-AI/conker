@@ -6,7 +6,7 @@ import { Sparkles } from 'lucide-react'
 import { InboxCard } from '@/components/inbox/inbox-card'
 import { orderCards } from '@/components/inbox/card-order'
 import { InboxAttentionProvider } from '@/components/gateway/inbox-attention'
-import { ConversationViewStrip } from '@/components/gateway/conversation-views'
+import { chatPages } from '@/components/gateway/conversation-view-list'
 import { TemplateInput } from '@/components/gateway/template-composer'
 import { chooseTemplate, templateText } from '@/components/gateway/template-store'
 import { NewChatVoiceControl } from '@/components/gateway/new-chat-voice-control'
@@ -117,8 +117,11 @@ describe('inbox.badge', () => {
 
 describe('appearance.chat_views', () => {
   it('offers only the chosen views, in their own order', () => {
-    render(<ConversationViewStrip open={null} views={['logs', 'context']} onToggle={() => {}} />)
-    expect(screen.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Context', 'Logs'])
+    expect(chatPages('ses_1', ['logs', 'context'], null).map(page => page.label)).toEqual(['Chat', 'Context', 'Logs'])
+  })
+
+  it('still names a hidden view while its page is open', () => {
+    expect(chatPages('ses_1', ['logs'], 'context').map(page => page.label)).toEqual(['Chat', 'Context', 'Logs'])
   })
 })
 

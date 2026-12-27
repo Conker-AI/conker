@@ -70,8 +70,8 @@ the list (Tools, Skills, MCP tools, Server services and backups, native and Code
 tables (Activity) open it in the page flow above the table. The heading takes focus, Escape, the
 close button or choosing the item again closes it, and focus returns to the item. `InlineDetails`
 takes `open` / `onOpenChange`. Dialogs remain for focused creation and confirmation
-(TaskDialogContent, ConfirmationDialog). The chat's views (Context, Thinking, Logs) open the same way, directly under the chat bar, on every
-screen size.
+(TaskDialogContent, ConfirmationDialog). The chat's views (Context, Thinking, Logs) are full pages of
+the chat instead (owner, 27 December).
 On a phone the page's main action (`keepVisible`, e.g. New task) stays in the top bar and replaces the
 generic Ask Conker button; every other page action sits in the "…" menu, so the bar keeps one line.
 
@@ -132,8 +132,8 @@ as last checked. Failed reads, changed login identity, authentication changes an
 teardown clear private sign-in content. Busy controls retain keyboard focus without
 accepting duplicate operations. Subscription status does not prove inference readiness.
 
-The chat's views (Context, Thinking, Logs) open on request in `InlineDetails` under the chat bar,
-on every screen size. Their source reads run only while a view is open.
+The chat's views (Context, Thinking, Logs) are full pages of the open chat, on every screen size.
+They read the records the chat already loaded; the context editor reads its own only while open.
 
 The chat workspace and Chats share one recent chat list in the
 authenticated workspace. A visible, online workspace checks it
@@ -362,7 +362,7 @@ For working collection examples, read `src/components/gateway/chats-workspace.ts
 
 Choose the surface from the user's task, then reuse the same pattern wherever that task occurs. This is a frontend contract; it does not imply a connected executor or permission to add backend behavior.
 
-There are two overlay kinds (owner, 7 November): the centered `Dialog` for create, edit, confirm and connect, and the Ctrl+K palette (`src/components/gateway/universal-search-dialog.tsx`). A view the owner keeps open while working is an inline panel in the page (`InlineDetails`, including the chat's views), never an overlay. There are no side sheets. The only edge sheet left is the phone sidebar, which is navigation.
+There are two overlay kinds (owner, 7 November): the centered `Dialog` for create, edit, confirm and connect, and the Ctrl+K palette (`src/components/gateway/universal-search-dialog.tsx`). A view the owner keeps open while working is an inline panel in the page (`InlineDetails`), and something he reads at length, such as the chat's views, is a full page; neither is an overlay. There are no side sheets. The only edge sheet left is the phone sidebar, which is navigation.
 
 | User intent | Surface / shared pattern | Examples |
 | --- | --- | --- |
@@ -519,11 +519,11 @@ The connected/preview gateway chat uses `ChatComposerFrame` for both the initial
 
 Saved conversation headers keep the compact title, call and secondary menu. Next-turn agent/model selection, privacy and voice typing stay in the composer.
 
-The composer bar keeps the text box, Mode and Agent (the two outlined controls), voice typing and Send. Every other control (model, template, skills, output, Think, the chat's access, Incognito, media) is a composer item registered with `composerItem` in `src/components/chat/composer-items.ts`: it stands on the bar while there is room and folds into the "…" menu when the bar gets narrow, in the fixed order of `FOLD_BELOW`, and a folded item still reports its value so its choice stays named. Starters are worded pills that fill the box and never send.
+The composer bar keeps the text box, Mode, Agent, Model, Improve my prompt, voice typing and Send. Every other control is a composer item registered with `composerItem` in `src/components/chat/composer-items.ts` and belongs to one named group (owner, 27 December: organize the toolbar): **Prompt** (template, skills), **Answer** (search, Think first, output) and **Access** (access, Private chat). A group is one button that opens its controls as labelled rows and names what is set inside, so no choice is hidden. Under `ONE_MENU_BELOW` the groups share one **Options** button, each under its heading. A new control joins a group; never add a loose icon to the bar. Starters are worded pills that fill the box and never send.
 
 The composer's first control is the mode (Auto, Fast, Balanced, Deep). Modes are presets over complexity, Think and research; Auto takes them from the routing model's proposal for the typed draft and shows each value with its reason before sending. Any change shows Custom; sending uses the values on screen. Think and research live in the draft; complexity travels with the turn (Hard = Pi's analysis hint). Auto never invents values: without helpers or a routing model it says so and leaves the settings to the owner.
 
-Conversation views (Context, Thinking, Logs) sit in the shell actions as one soft grouped strip of plain icons (`ConversationViewStrip`); the open view is pressed inside the strip. Each opens in `InlineDetails` under the chat bar, one view at a time, closed by default; the same icon or the close button shuts it. Phones fold the strip into the chat's "…" menu and open the view the same way. Views read saved Pi records only (turns, thinking results, memory status, usage): no timers, no invented steps. When navigation is hidden, the sidebar opener remains visible on both new and saved chat, including mobile. On a phone a chat's header has a back arrow to Chats, and a swipe right on the history does the same. `ConversationHistory` follows changing content only while near the bottom; reading older content exposes a latest-message control and linked-message navigation retains its target.
+An open chat has named pages: Chat, Context, Thinking and Logs (`AppbarSections` under the title). Each takes the place of the messages in the chat column (`ConversationPage`) with its own address (`&view=context`), so Back returns to the chat; the conversation stays mounted behind it, keeping its draft, scroll and live answer. Never show them in a dialog or in a box above the chat (owner, 27 December). The Context page holds the whole context editor. On a phone the row shows only while a page is open; the chat's "…" menu opens them. Views read saved Pi records only (turns, thinking results, memory status, usage): no timers, no invented steps. When navigation is hidden, the sidebar opener remains visible on both new and saved chat, including mobile. On a phone a chat's header has a back arrow to Chats, and a swipe right on the history does the same. `ConversationHistory` follows changing content only while near the bottom; reading older content exposes a latest-message control and linked-message navigation retains its target.
 
 Message actions reveal on hover/focus for pointer users and remain visible on touch. A reply's action row ends with its saved turn facts after the time (model · seconds · cost, or "free"), read from the turn Pi linked to the message; a running or forgotten turn shows none. Keep user-message actions outside the bubble's layout height, avoid empty feedback rows, and retain full timestamps in accessible labels/tooltips. Runtime memory/tool evidence and approval/recovery controls remain sourced from saved turns: never turn prose into executable proposals or imply unsupported attachments/video calls.
 

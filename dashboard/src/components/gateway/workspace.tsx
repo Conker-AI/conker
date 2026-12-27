@@ -26,6 +26,7 @@ import type { GatewayRuntimeWorkspaceState } from './runtime-state'
 import type { GatewayActivityWorkspaceState } from './activity-state'
 import type { GatewaySourcePrivacyState } from './source-privacy'
 import { gatewayAgentSection, gatewaySystemSection, resolveGatewayRoute } from './navigation'
+import { composerItem } from '@/components/chat/composer-items'
 import { ConnectedWorkspaceShell } from './workspace-shell'
 import { SessionDiscoveryProvider } from './session-discovery-provider'
 import { useAppearanceSync } from '@/settings/appearance'
@@ -34,9 +35,11 @@ import { useRefreshState, useRefreshWiring } from './use-refresh'
 
 // Chat-only header controls: they render inside the chat's Suspense, so the entry need not carry them.
 const GatewayPrivacyControl = lazy(() => import('./privacy-control').then(module => ({ default: module.GatewayPrivacyControl })))
+composerItem(GatewayPrivacyControl, 'incognito')
 // The ? shortcut list arrives a moment after the first screen, so the entry need not carry it.
 const ShortcutList = lazy(() => import('./shortcut-list').then(module => ({ default: module.ShortcutList })))
 const GatewaySessionAccessControl = lazy(() => import('./session-access-control').then(module => ({ default: module.GatewaySessionAccessControl })))
+composerItem(GatewaySessionAccessControl, 'access')
 const GatewayToolDrafts = lazy(() => import('./tool-drafts').then(module => ({ default: module.GatewayToolDrafts })))
 const GatewayToolsInventory = lazy(() => import('./tools-inventory').then(module => ({ default: module.GatewayToolsInventory })))
 const GatewayMcpWorkspace = lazy(() => import('./mcp-workspace').then(module => ({ default: module.GatewayMcpWorkspace })))
@@ -109,7 +112,7 @@ export function GatewayWorkspace({ runtime, activity, authStore, conversationSta
   const selectSession = useCallback((id: string | null) => navigate(id ? `/chat?session=${encodeURIComponent(id)}` : '/chat'), [navigate])
   const signOut = async () => { if (await authStore.getState().logout()) window.location.reload() }
   // Chat and Memory own their header so their controls stay with workspace state.
-  return <SessionDiscoveryProvider runtime={runtime} authStore={authStore} workspace={conversationState} privacy={sourcePrivacy}><UniversalSearchProvider client={control.search} authStore={authStore} workspace={conversationState} sourcePrivacy={sourcePrivacy}><WorkspaceChromeProvider><InboxAttentionProvider owner={owner} proposals={proposals} checks={control.jobs} changes={control.changeRequests} asks={control.asks} recall={control.recallNotices} conversationState={conversationState}><ConnectedWorkspaceShell runtime={runtime} conversationState={conversationState} sourcePrivacy={sourcePrivacy} badge={badge} header={chatActive || memoryActive ? <></> : <GatewayHeader />} sidebar={<GatewaySidebar conversationState={conversationState} badge={badge} />}>
+  return <SessionDiscoveryProvider runtime={runtime} authStore={authStore} workspace={conversationState} privacy={sourcePrivacy}><UniversalSearchProvider client={control.search} authStore={authStore} workspace={conversationState} sourcePrivacy={sourcePrivacy}><WorkspaceChromeProvider><InboxAttentionProvider owner={owner} proposals={proposals} checks={control.jobs} changes={control.changeRequests} asks={control.asks} recall={control.recallNotices} conversationState={conversationState}><ConnectedWorkspaceShell header={chatActive || memoryActive ? <></> : <GatewayHeader />} sidebar={<GatewaySidebar conversationState={conversationState} badge={badge} />}>
     <ConnectionBanner probe={() => control.gatewayHealth()} />
     <ErrorBoundary resetKeys={[location.pathname, location.search]} fallback={workspaceError}><Suspense fallback={workspaceFallback}><Fragment key={refreshEpoch}>
       {homeActive && <GatewayTodayWorkspace runtime={runtime} activity={activity} owner={owner} proposals={proposals} control={control} />}

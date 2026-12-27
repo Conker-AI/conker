@@ -1,29 +1,28 @@
 import { Children, cloneElement, createContext, Fragment, isValidElement, useContext, useEffect, type ComponentType, type ReactNode } from 'react'
 
 /**
- * The composer keeps the text box, Agent, Mode, voice typing and Send on its bar. Every other
- * control about the next message or this chat is a registered composer item: it stands on the bar
- * while there is room and folds into the overflow menu when the bar gets narrow, always reporting
- * its value so a folded control's choice is still named.
+ * The composer keeps the text box, Mode, Agent, Model, voice typing and Send on its bar. Every other
+ * control about the next message or this chat is a registered composer item that belongs to one named
+ * group, and always reports its value so a choice inside a closed group is still named.
  */
 
 /** The composer items, in bar order after the mode and agent controls. */
-export const composerItemIds = ['model', 'template', 'skills', 'output', 'think', 'search', 'access', 'incognito', 'media', 'enhance'] as const
+export const composerItemIds = ['model', 'template', 'skills', 'search', 'think', 'output', 'access', 'incognito', 'media', 'enhance'] as const
 export type ComposerItemId = (typeof composerItemIds)[number]
 export type ComposerItemValues = Partial<Record<ComposerItemId, string>>
 
-/** The toolbar width in px under which an item folds into the overflow menu; the highest folds first, so the call buttons (media) fold last. A phone bar wraps before they fold: the two call buttons wrap together onto the next row. */
-export const FOLD_BELOW: Record<Exclude<ComposerItemId, 'model'>, number> = {
-  incognito: 720,
-  template: 680,
-  skills: 640,
-  think: 600,
-  search: 570,
-  output: 560,
-  access: 460,
-  media: 240,
-  enhance: 520,
-}
+/**
+ * The named groups on the bar. Each is one button that opens its controls as labelled rows and names
+ * what is set. Model, the call buttons and Improve my prompt are single controls and stand alone.
+ */
+export const composerGroups: readonly { id: string; label: string; items: readonly ComposerItemId[] }[] = [
+  { id: 'prompt', label: 'Prompt', items: ['template', 'skills'] },
+  { id: 'answer', label: 'Answer', items: ['search', 'think', 'output'] },
+  { id: 'access', label: 'Access', items: ['access', 'incognito'] },
+]
+
+/** Under this toolbar width in px the groups share one Options button, each under its own heading. */
+export const ONE_MENU_BELOW = 560
 
 const items = new WeakMap<object, ComposerItemId>()
 
@@ -70,7 +69,7 @@ export function useComposerValue(id: ComposerItemId, value: string | null) {
   }, [report, id, value])
 }
 
-/** The values the composer names on its overflow button and above the bar, in control order. */
+/** The values the composer names on its group buttons, in control order. */
 export function itemSummary(values: ComposerItemValues) {
   return composerItemIds.flatMap(id => (values[id] ? [values[id]] : []))
 }
