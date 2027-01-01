@@ -24,8 +24,34 @@ function Chat({ propose, sent }: { propose: () => Promise<AutoSettings>; sent: (
     setResearch('off')
   }
   return (
-    <ComposerModeProvider text={text} think={false} research={research} thinkAvailable harnessDisabled={false} sessionId="s" disabled={false} modelId="" setModel={() => undefined} propose={propose} apply={values => setResearch(values.researchMode)}>
-      <ChatComposerFrame id="box" label="Message" placeholder="" value={text} onChange={setText} onSend={send} disabled={false} actions={<><SearchControl /><button type="submit">Send</button></>} />
+    <ComposerModeProvider
+      text={text}
+      think={false}
+      research={research}
+      thinkAvailable
+      harnessDisabled={false}
+      sessionId="s"
+      disabled={false}
+      modelId=""
+      setModel={() => undefined}
+      propose={propose}
+      apply={values => setResearch(values.researchMode)}
+    >
+      <ChatComposerFrame
+        id="box"
+        label="Message"
+        placeholder=""
+        value={text}
+        onChange={setText}
+        onSend={send}
+        disabled={false}
+        actions={
+          <>
+            <SearchControl />
+            <button type="submit">Send</button>
+          </>
+        }
+      />
       <Mode />
     </ComposerModeProvider>
   )

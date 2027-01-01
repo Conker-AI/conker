@@ -148,7 +148,17 @@ export function GatewayModelPicker({
         }}
         effort={
           effort
-            ? { value: chatEffort.effort, onChange: next => { mode?.takeOver(); void chatEffort.choose(next) }, disabled: disabled || chatEffort.saving || !chatEffort.ready, note: chatEffort.note, error: chatEffort.error, newChat: chatEffort.newChat }
+            ? {
+                value: chatEffort.effort,
+                onChange: next => {
+                  mode?.takeOver()
+                  void chatEffort.choose(next)
+                },
+                disabled: disabled || chatEffort.saving || !chatEffort.ready,
+                note: chatEffort.note,
+                error: chatEffort.error,
+                newChat: chatEffort.newChat,
+              }
             : undefined
         }
         add={missing ? { count: missing, pending: adding, error: addError, onAdd: () => void addClaude() } : undefined}
