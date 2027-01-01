@@ -77,11 +77,11 @@ export function createFakeSetup(preview: { setupStep?: 'model' | 'memory' | 'cap
         { id: 'qwen-small', providerId: 'ollama', name: 'Qwen 2.5 3B', route: 'qwen2.5:3b', enabled: true, routingDescription: 'Fast, everyday chat' },
         { id: 'qwen-4b', providerId: 'ollama', name: 'Qwen 3 4B', route: 'qwen3:4b', enabled: true, routingDescription: 'Slower, a little smarter' },
       ],
-      defaultModelId: 'claude-sonnet-5-5',
+      defaultModelId: 'claude-sonnet-5-6',
       roleSettings: {
         answerMode: 'manual',
         roles: {
-          answer: role('claude-sonnet-5-5', [...claudeModels.map(claude => claude.route), 'qwen-small', 'qwen-4b']),
+          answer: role('claude-sonnet-5-6', [...claudeModels.map(claude => claude.route), 'qwen-small', 'qwen-4b']),
           routing: role(null, []),
           'context-selection': role(null, []),
           summarization: role(null, []),
