@@ -485,34 +485,6 @@
               "label": "Server"
             }
           ]
-        },
-        {
-          "id": "appearance.chat_views",
-          "title": "Chat views",
-          "description": "Which views a chat's title bar offers: context, thinking and logs.",
-          "type": "list",
-          "default": [
-            "context",
-            "thinking",
-            "logs"
-          ],
-          "tier": "advanced",
-          "scope": "global",
-          "effect": "live",
-          "options": [
-            {
-              "value": "context",
-              "label": "Context"
-            },
-            {
-              "value": "thinking",
-              "label": "Thinking"
-            },
-            {
-              "value": "logs",
-              "label": "Logs"
-            }
-          ]
         }
       ]
     },
