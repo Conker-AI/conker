@@ -7,14 +7,11 @@ import { WorkspaceAction, WorkspaceAppbar } from '@/components/design-system/wor
 import { useSidebar } from '@/components/ui/sidebar'
 import { UniversalSearchTrigger } from './universal-search'
 import { gatewayPageNavigation } from './navigation'
-import { useConnectedShell } from './workspace-shell-context'
-import { ConversationViewStrip } from './conversation-views'
 import { placeIcons } from './page-icons'
 
 export function GatewayHeader({ children, toolbar, context, sections }: { children?: ReactNode; toolbar?: ReactNode; context?: ReactNode; sections?: ReactNode }) {
   const location = useLocation()
   const page = gatewayPageNavigation(location.pathname, location.search)
-  const shell = useConnectedShell()
   const { isMobile, state } = useSidebar()
   const navigate = useNavigate()
   // Server's sections are sub-items in the sidebar (and the phone drawer); repeat them here only
@@ -26,8 +23,6 @@ export function GatewayHeader({ children, toolbar, context, sections }: { childr
     <AppbarBreadcrumbs crumbs={[{ title: page.title, to: location.pathname }]} />
   </div>}
     search={<UniversalSearchTrigger />}
-    actions={<>{children}{shell?.showViews && !isMobile && <div className="conker-shell-actions">
-      <ConversationViewStrip open={shell.view} views={shell.views} onToggle={shell.toggleView} />
-    </div>}{isMobile && page.route !== 'chat' && <WorkspaceAction iconOnly data-ask-conker aria-label="Ask Conker" title="Ask Conker" onClick={() => navigate('/chat')}><Plus /></WorkspaceAction>}</>}
-    toolbar={toolbar} sections={<>{sections}{!sectionsInSidebar && <AppbarSections activeSection={page.activeSection} sections={page.sections} />}</>} />{shell?.panel}</>
+    actions={<>{children}{isMobile && page.route !== 'chat' && <WorkspaceAction iconOnly data-ask-conker aria-label="Ask Conker" title="Ask Conker" onClick={() => navigate('/chat')}><Plus /></WorkspaceAction>}</>}
+    toolbar={toolbar} sections={<>{sections}{!sectionsInSidebar && <AppbarSections activeSection={page.activeSection} sections={page.sections} />}</>} /></>
 }
