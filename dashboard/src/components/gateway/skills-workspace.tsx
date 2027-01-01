@@ -87,7 +87,9 @@ function SkillImport({ client, replacing, onSaved, onCancel, onPending }: { clie
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
       <OverlayBody>
-        <p className="text-sm text-muted-foreground">Choose this skill in a chat to add its instructions to one message. Import reads the Markdown only; companion files, scripts and tool permissions are not imported.</p>
+        <p className="text-sm text-muted-foreground">
+          Conker opens this skill by itself when a task needs it; other agents do when you allow it in their settings. Import reads the Markdown only; companion files, scripts and tool permissions are not imported.
+        </p>
         <div className="space-y-2">
           <Label htmlFor="skill-file">SKILL.md file</Label>
           <Input id="skill-file" type="file" accept=".md,text/markdown,text/plain" disabled={pending || reading} onChange={event => void readFile(event.target.files?.[0])} />
@@ -248,13 +250,13 @@ export function GatewaySkillsWorkspace({ client }: { client: GatewaySkillsClient
   }
   // Details open in place under the chosen skill; choosing it again closes them.
   const details = !!selectedId && !editor && (
-    <InlineDetails busy={pending} onClose={closeDetail} title={selected?.name ?? 'Skill source'} description={selected?.description ?? 'Inspect the saved instructions before selecting them in a chat.'}>
+    <InlineDetails busy={pending} onClose={closeDetail} title={selected?.name ?? 'Skill source'} description={selected?.description ?? 'The saved instructions.'}>
       <OverlayBody>
         {!selected && !detailError && <p role="status">Loading source…</p>}
         {selected && (
           <>
             <ReferenceSection title="Availability">
-              <p>{selected.enabled ? 'Available in the chat skill picker.' : 'Disabled for new messages.'}</p>
+              <p>{selected.enabled ? 'On: Conker can open it when a task needs it.' : 'Off: no agent can open it.'}</p>
               <p className="text-xs text-muted-foreground">Version {selected.revision}. Earlier turns keep the version they used.</p>
             </ReferenceSection>
             <ReferenceSection title="SKILL.md">
@@ -436,7 +438,7 @@ export function GatewaySkillsWorkspace({ client }: { client: GatewaySkillsClient
                 />
               ))}
             </ListCard>
-            <p className="text-sm text-muted-foreground">Enabled skills are available in the chat picker. They apply only when you select them; importing never runs scripts or grants tool access.</p>
+            <p className="text-sm text-muted-foreground">Conker sees every skill that is on and opens the one a task needs. Another agent sees only the skills you allow it. Importing never runs scripts or grants tool access.</p>
           </>
         )}
         {!shown && details}

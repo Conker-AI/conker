@@ -191,7 +191,7 @@ function AgentEditor({
         <div className="space-y-5">
           <AgentFields value={value} onChange={edit} disabled={pending} companion={profile?.kind === 'companion'} />
           <AgentToolAccess client={client} value={value} onChange={edit} disabled={pending} companion={profile?.kind === 'companion' || Boolean(companion)} />
-          <AgentSkills client={client} value={value} onChange={edit} disabled={pending} />
+          <AgentSkills client={client} value={value} onChange={edit} disabled={pending} companion={profile?.kind === 'companion' || Boolean(companion)} />
         </div>
       </OverlayBody>
       <FormActions

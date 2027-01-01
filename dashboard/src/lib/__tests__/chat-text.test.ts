@@ -106,6 +106,9 @@ describe('tool record', () => {
     expect(record({ tool: 'conker.recall', result: { status: 'none' } }).summary).toBe('0 found')
     expect(record({ tool: 'conker.recall', result: { status: 'error' } })).toMatchObject({ status: 'failed', summary: 'Couldn’t search memory' })
     expect(record({ tool: 'conker.recall' }).status).toBe('failed')
+    const skill = record({ tool: 'conker.open_skill', result: { status: 'opened', skill: 'meeting-notes', instructions: 'long text' } })
+    expect(skill).toMatchObject({ label: 'Opened a skill', status: 'ok', summary: 'Meeting notes', output: null })
+    expect(record({ tool: 'conker.open_skill', result: { status: 'invalid' } }).status).toBe('failed')
   })
 
   it('names the agent a run_agent call used and links its chat', () => {

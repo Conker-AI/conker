@@ -8,7 +8,7 @@ import { Children, cloneElement, createContext, Fragment, isValidElement, useCon
  */
 
 /** The composer items, in bar order after the mode and agent controls. */
-export const composerItemIds = ['model', 'template', 'skills', 'output', 'think', 'search', 'access', 'incognito', 'media', 'enhance'] as const
+export const composerItemIds = ['model', 'template', 'output', 'think', 'search', 'access', 'incognito', 'media', 'enhance'] as const
 export type ComposerItemId = (typeof composerItemIds)[number]
 export type ComposerItemValues = Partial<Record<ComposerItemId, string>>
 
@@ -16,7 +16,6 @@ export type ComposerItemValues = Partial<Record<ComposerItemId, string>>
 export const FOLD_BELOW: Record<Exclude<ComposerItemId, 'model'>, number> = {
   incognito: 720,
   template: 680,
-  skills: 640,
   think: 600,
   search: 570,
   output: 560,

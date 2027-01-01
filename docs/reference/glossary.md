@@ -15,7 +15,7 @@ capability family, settings topic, Pi package) is in one table: the [product map
 | **Character** | How an agent comes across: soul, backstory, speaking style, look, voice and expression modes. Edited in Character Studio. A character never grants permissions. |
 | **Team** | Several agents working on one piece of work, started by you. |
 | **Agent template** | A starter for an agent that you copy and adjust. Kept for recovery; there are no built-in starter teams. |
-| **Skill** | A bundle of instructions you pick for a message, such as how to write a report. Instructions only: a skill cannot run anything, and it is not attached to an agent. (MemoryGate also stores remembered procedures; they are not skills.) |
+| **Skill** | A bundle of instructions, such as how to write a report, that an agent opens by itself when a task needs it. Conker sees every skill that is on; another agent only the ones you allow it. Instructions only: a skill cannot run anything. (MemoryGate also stores remembered procedures; they are not skills.) |
 
 ## Talking
 

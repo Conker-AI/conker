@@ -79,7 +79,6 @@ export function GatewayRuntimeWorkspace({ harnessBySession, control, client, act
   const selectedValue = (selected ? draftEntries[selected]?.value : undefined) ?? emptyDraft()
   const firstValue = draftEntries.new?.value ?? emptyDraft()
   const firstMessage = firstValue.text, firstAgent = firstValue.agentId ?? 'companion', firstModel = firstValue.modelId ?? '', firstPrivacy: NewChatPrivacy = { memoryDisabled: firstValue.privacy.memoryDisabled ?? false, harnessDisabled: firstValue.privacy.harnessDisabled ?? false }
-  const firstSkills = firstValue.skillIds
   const setFirstMessage = (text: string) => draftController.edit('new', { text })
   const setFirstAgent = (agentId: string) => draftController.edit('new', { agentId, ...(agentId !== 'companion' ? { think: false } : {}) })
   const setFirstModel = (modelId: string) => draftController.edit('new', { modelId: modelId || null })
@@ -88,7 +87,6 @@ export function GatewayRuntimeWorkspace({ harnessBySession, control, client, act
     if (reviewed !== JSON.stringify(current)) { setCreateError('Privacy changed. Reopen its settings before applying changes.'); return }
     draftController.edit('new', { privacy: mergeDraftPrivacy(current, privacy), ...(privacy.harnessDisabled ? { skillIds: [], think: false } : {}) })
   }
-  const setSkillChoices = (id: string, skillIds: string[]) => draftController.edit(id === '__new__' ? 'new' : id, { skillIds })
   const setThinkChoice = (id: string, think: boolean) => draftController.edit(id === '__new__' ? 'new' : id, { think })
   const [pendingStart, setPendingStart] = useState<PendingDraftStart | null>(null)
   const [startMissing, setStartMissing] = useState(false)
@@ -364,13 +362,13 @@ export function GatewayRuntimeWorkspace({ harnessBySession, control, client, act
       <section aria-label="Selected conversation" className="flex min-h-0 min-w-0 flex-1 flex-col">
         {!selected ? <NewChatView visible={visible} firstAgent={firstAgent} activeAgentName={activeAgentName} firstMessage={firstMessage} setFirstMessage={setFirstMessage} newChatComposer={newChatComposer} createPending={createPending} sendPending={sendPending} createUnknown={createUnknown} dictating={dictating}
           startChat={startChat} templateActive={templateActive} firstValue={firstValue} firstPrivacy={firstPrivacy} client={client} draftController={draftController} control={control} setFirstAgent={setFirstAgent} firstModel={firstModel}
-          setFirstModel={setFirstModel} firstSkills={firstSkills} setSkillChoices={setSkillChoices} setThinkChoice={setThinkChoice} firstEffort={firstEffort} setFirstEffort={setFirstEffort} setFirstPrivacy={setFirstPrivacy} setDictating={setDictating} draftEntries={draftEntries}
+          setFirstModel={setFirstModel} setThinkChoice={setThinkChoice} firstEffort={firstEffort} setFirstEffort={setFirstEffort} setFirstPrivacy={setFirstPrivacy} setDictating={setDictating} draftEntries={draftEntries}
           createError={createError} pendingStart={pendingStart} recoverChatStart={recoverChatStart} startMissing={startMissing} /> : <OpenChatView visible={visible} knownForgotten={knownForgotten} current={current} safeSessions={safeSessions} selected={selected} control={control}
           pending={pending} historyLoading={historyLoading} attempt={attempt} chat={chat} observation={observation} focusedMessageId={focusedMessageId} thinkingCancellation={thinkingCancellation} draftController={draftController} replyComposer={replyComposer}
           operation={operation} detailPending={detailPending} sendPending={sendPending} resumeTurn={resumeTurn} client={client} privacy={privacy} harnessBySession={harnessBySession}
           active={active} draftEntries={draftEntries} forgottenIds={forgottenIds} draft={draft} recover={recover} recoveryActions={recoveryActions} reviewed={reviewed} setReviewed={setReviewed} safeTaskIntent={safeTaskIntent} workspace={workspace}
           selectedValue={selectedValue} activeAgentId={activeAgentId} activeAgentName={activeAgentName} setSessionAgents={setSessionAgents} headerExtra={headerExtra} setDictating={setDictating} dictating={dictating} templateActive={templateActive}
-          inspectSubmission={inspectSubmission} setSkillChoices={setSkillChoices} setThinkChoice={setThinkChoice} />}
+          inspectSubmission={inspectSubmission} setThinkChoice={setThinkChoice} />}
       </section>
     </div>
     {safeTaskIntent && activityClient && <TaskDispatchReview key={safeTaskIntent.taskId} intent={safeTaskIntent} activity={activityClient} runtime={client} visible={visible} busy={!!operation} error={taskError} onForgotten={id => {

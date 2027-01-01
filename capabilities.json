@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "capabilities": [
     {
-      "id": "reusable-skills", "name": "Explicit per-message SKILL.md instructions", "authority": "pi", "state": "active",
+      "id": "reusable-skills", "name": "SKILL.md instructions an agent opens by itself", "authority": "pi", "state": "active",
       "gatewayRoutes": ["/api/pi/skills", "/api/control/pi/skills", "/api/control/pi/skills/import", "/api/control/pi/skills/{id}/state"], "uiRoutes": ["/agents?tab=skills", "/chat"],
       "cliCommands": ["python scripts/conker.py skills list", "python scripts/conker.py skills import FILE", "python scripts/conker.py chat SESSION TEXT --skill ID"],
       "deploymentRequirements": ["local workspace bundled Pi extensions", "PyYAML", "Pi owner key", "pi_data"],

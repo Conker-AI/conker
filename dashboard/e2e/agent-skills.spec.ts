@@ -1,4 +1,4 @@
-// An agent carries up to three skills; the picker lists enabled skills and a save keeps the choice.
+// The owner ticks the skills an agent may open; the list shows enabled skills and a save keeps the choice.
 import { expect, test } from '@playwright/test'
 import { open } from './pages'
 
