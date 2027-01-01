@@ -92,6 +92,13 @@ export function createFakeTeamRuns(now: () => number, fail: Fail, teamDefinition
     ;(run.modelCalls as Json[]).push(call((run.modelCalls as Json[]).length + 1, (run.steps as Json[]).length))
   }
   return function handle(path: string, method: 'GET' | 'POST' | 'PUT', options: Request): Json | undefined {
+    // Starting a run: the preview keeps one run, so it begins again with no role done.
+    if (path === `/api/control/pi/team-runs/from-team/${teamId()}` && method === 'POST') {
+      if (scenario === 'cap-off') refuse('spending_cap_off')
+      Object.assign(run, base(), { revision: 1, steps: [], modelCalls: [] })
+      working = false
+      return run
+    }
     const match = path.match(/^\/api\/control\/pi\/team-runs\/(teamrun_[0-9a-f]{32})(?:\/(steps|reconcile|finish))?$/)
     if (!match) return undefined
     if (match[1] !== run.id) return fail(404)

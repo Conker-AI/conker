@@ -8,7 +8,7 @@ import type { GatewayDirectory } from '../gateway/filesystem'
 import type { GatewayCall, GatewayCallAudioTurn } from '../gateway/calls'
 import type { EnhancedPrompt } from '../gateway/prompt-enhance'
 import type { TemplateDeleted, TemplateReceipt } from '../gateway/prompt-templates'
-import type { TeamRunFinishBody, TeamRunStepBody } from '../gateway/team-runs'
+import type { TeamRunFinishBody, TeamRunStartBody, TeamRunStepBody } from '../gateway/team-runs'
 
 type Ok<R> = R[Extract<keyof R, 200 | 201 | 202>]
 type Json<R> = R extends { content: { 'application/json': infer J } } ? J : never
@@ -20,6 +20,7 @@ type PiRequest<P extends keyof paths, M extends keyof paths[P]> = paths[P][M] ex
 
 export const piWire = {
   // Pi's team-run replies are `unknown` in its OpenAPI, so only what the browser sends is bound here.
+  teamRunStart: true satisfies Same<TeamRunStartBody, PiRequest<'/team-runs/from-team/{team_id}', 'post'>>,
   teamRunStep: true satisfies Same<TeamRunStepBody, PiRequest<'/team-runs/{identity}/steps', 'post'>>,
   teamRunFinish: true satisfies Same<TeamRunFinishBody, PiRequest<'/team-runs/{identity}/finish', 'post'>>,
   promptEnhance: true satisfies Same<EnhancedPrompt, PiResponse<'/prompts/enhance', 'post'>>,

@@ -1,5 +1,5 @@
 // Team runs in the browser: strict reads, the exact bodies Pi accepts, plain-word refusals, what the owner may do next
-// in each state, and the transport allowlist (read one run by id, run a role, check, finish; never list or start).
+// in each state, and the transport allowlist (read one run by id, run a role, check, finish, start from a saved team; never list).
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -56,6 +56,16 @@ async function main() {
   assert.equal(finished.state, 'ready'); assert.equal(finished.steps.length, 2)
   assert.deepEqual(nextRoles(finished), []); assert.match(runSummary(finished), /last role/)
 
+  // Starting: the exact body Pi accepts, the same request on a retry, and a run where no role has worked yet.
+  const begin = fresh()
+  const task = { request: 'ui_start_' + '1'.repeat(32), sessionId: 'ses_' + '1'.repeat(16), text: ' Plan my week ' }
+  const started = await begin.client.start(team, task)
+  const [startUrl, startOptions] = begin.calls.pop()
+  assert.equal(startUrl, `/api/control/pi/team-runs/from-team/${team.id}`)
+  assert.deepEqual(startOptions.body, { request_id: task.request, expected_revision: team.revision, source_session_id: task.sessionId, text: 'Plan my week', budgetMode: 'observed-stop', acknowledgeCurrentCallMayOvershoot: true })
+  assert.equal(started.steps.length, 0); assert.deepEqual(nextRoles(started).map(item => item.roleName), ['Planner'])
+  await assert.rejects(begin.client.start(team, { ...task, text: '  ' }), error => error.kind === 'validation')
+
   // Refusals: a stale revision, a step without the reviewed handoff, ending a run.
   const second = fresh()
   const base = await second.client.get(FAKE_TEAM_RUN_ID)
@@ -89,7 +99,7 @@ async function main() {
   const unmeasured = usageOf({ ...base, modelCalls: [{ ...base.modelCalls[0], state: 'unknown', input_tokens: null, output_tokens: null }] })
   assert.equal(unmeasured.tokens, 0); assert.equal(unmeasured.unknownAnswers, 1)
 
-  // The transport: one run by id, its steps, check and finish; never a list or a start from the browser.
+  // The transport: one run by id, its steps, check and finish, and a start from a saved team; never a list.
   let requests = 0
   const transport = createGatewayTransport({ origin: 'https://localhost:8050', fetch: async () => { requests++; return new Response('{}', { headers: { 'content-type': 'application/json' } }) } })
   const csrfToken = 'x'.repeat(43), id = `/api/control/pi/team-runs/${FAKE_TEAM_RUN_ID}`
@@ -97,7 +107,9 @@ async function main() {
   for (const action of ['steps', 'reconcile', 'finish']) await transport.request(`${id}/${action}`, { method: 'POST', csrfToken, body: {} })
   assert.equal(requests, 4)
   await assert.rejects(transport.request('/api/control/pi/team-runs'), error => error.kind === 'validation')
-  await assert.rejects(transport.request(`/api/control/pi/team-runs/from-team/team_${'a'.repeat(32)}`, { method: 'POST', csrfToken, body: {} }), error => error.kind === 'validation')
+  await transport.request(`/api/control/pi/team-runs/from-team/team_${'a'.repeat(32)}`, { method: 'POST', csrfToken, body: {} })
+  await assert.rejects(transport.request(`/api/control/pi/team-runs/from-team/other`, { method: 'POST', csrfToken, body: {} }), error => error.kind === 'validation')
+  await assert.rejects(transport.request(`/api/control/pi/team-runs/from-team/team_${'a'.repeat(32)}`), error => error.kind === 'validation', 'a start is a POST only')
   await assert.rejects(transport.request(`${id}/steps`), error => error.kind === 'validation')
   await assert.rejects(transport.request(`${id}/delete`, { method: 'POST', csrfToken, body: {} }), error => error.kind === 'validation')
 
@@ -106,8 +118,8 @@ async function main() {
   await assert.rejects(refused.request(`${id}/steps`, { method: 'POST', csrfToken, body: {} }), error => error.status === 409 && error.code === 'spending_cap_off' && !/secret/.test(error.message))
 
   const ui = fs.readFileSync(path.join(root, 'src/components/gateway/team-runs.tsx'), 'utf8')
-  assert.match(ui, /Conker keeps no list of runs/); assert.match(ui, /to="\/settings\?group=money"/); assert.match(ui, /Nothing runs unless you start it here/)
+  assert.match(ui, /Open a run by its id/); assert.match(ui, /to="\/settings\?group=money"/); assert.match(ui, /Nothing runs unless you start it here/)
   assert.doesNotMatch(ui, /teamrun_[0-9a-f]{32}/, 'no run id is baked into the screen')
-  console.log('Gateway team runs passed: strict reads, exact step and finish bodies, plain refusals, per-state next steps, and a transport that never lists or starts a run.')
+  console.log('Gateway team runs passed: strict reads, exact step and finish bodies, plain refusals, per-state next steps, and a transport that starts runs only from a saved team and never lists them.')
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })
