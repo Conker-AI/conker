@@ -52,8 +52,8 @@ async function main() {
 
   const ui = fs.readFileSync(path.join(root, 'src/components/gateway/host-inventory-workspace.tsx'), 'utf8')
   assert.match(ui, /Check now/, 'A new host sample is one explicit owner action')
-  assert.match(ui, /Command lines, users, raw IDs, images, addresses, terminals and files are never shown/)
-  assert.match(ui, /without dispatching another sample/)
+  assert.match(ui, /Private details, such as full commands, users and addresses, stay hidden/)
+  assert.match(ui, /without starting another one/)
   assert.doesNotMatch(ui, /Start process|Stop process|Restart container|Open terminal/)
   console.log('Gateway host inventory passed: strict redacted DTOs, exact durable routes, explicit sampling, and no host mutation surface.')
 }

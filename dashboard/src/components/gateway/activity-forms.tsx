@@ -69,22 +69,22 @@ export function GatewayTaskEditor({
     >
       <OverlayBody>
         <fieldset disabled={disabled} className="min-w-0 space-y-5">
-          <p className="text-xs leading-5 text-muted-foreground">This records an outcome for Companion. It does not start work or change permissions.</p>
+          <p className="text-xs leading-5 text-muted-foreground">Saving a task doesn’t start any work. Open it afterwards and press Work on this task when you want Conker to begin.</p>
           <div className="space-y-2">
-            <Label htmlFor={`${id}-outcome`}>Desired outcome</Label>
+            <Label htmlFor={`${id}-outcome`}>What do you want done?</Label>
             <Textarea id={`${id}-outcome`} autoFocus required value={draft.outcome} onChange={event => update({ outcome: event.target.value })} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor={`${id}-criteria`}>Completion criteria</Label>
+            <Label htmlFor={`${id}-criteria`}>How will you know it’s done?</Label>
             <Textarea id={`${id}-criteria`} required rows={4} value={draft.criteria} onChange={event => update({ criteria: event.target.value })} />
-            <p className="text-xs text-muted-foreground">One criterion per line, up to 20. Completion requires your review of every current criterion.</p>
+            <p className="text-xs text-muted-foreground">One check per line, up to 20. You tick each one off before the task counts as done.</p>
           </div>
           <div className="space-y-2">
-            <Label htmlFor={`${id}-session`}>Source conversation</Label>
+            <Label htmlFor={`${id}-session`}>Chat it belongs to</Label>
             {task ? (
               <p className="break-words text-sm">
                 {source?.title || 'Selected conversation'}
-                <span className="mt-1 block text-xs text-muted-foreground">The source conversation stays fixed after creation.</span>
+                <span className="mt-1 block text-xs text-muted-foreground">This can’t be changed after the task is made.</span>
                 <details className="text-xs text-muted-foreground">
                   <summary className="cursor-pointer">Technical details</summary>
                   <span className="break-all">{task.sessionId}</span>

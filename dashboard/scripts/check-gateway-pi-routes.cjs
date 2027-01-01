@@ -40,16 +40,17 @@ async function main() {
   await assert.rejects(writer.request(`/api/control/pi/prompts/templates/${mine}/delete`), error => error.kind === 'validation', 'delete is a POST only')
   await assert.rejects(writer.request('/api/control/pi/prompts/enhance'), error => error.kind === 'validation', 'enhance is a POST only')
   assert.ok(urls[2].includes('origin=stated'))
-  // Team runs: one run by its id, its steps, check and finish. Pi's browser contract also allows starting a run; the browser never does.
+  // Team runs: one run by its id, its steps, check and finish. Starting one names the saved team.
   const run = '/api/control/pi/team-runs/teamrun_' + 'a'.repeat(32)
   await transport.request(run)
   for (const action of ['steps', 'reconcile', 'finish']) await transport.request(`${run}/${action}`, { method: 'POST', csrfToken, body: {} })
-  assert.equal(urls.length, 10); urls.length = 6
+  await transport.request(`/api/control/pi/team-runs/from-team/team_${'a'.repeat(32)}`, { method: 'POST', csrfToken, body: {} })
+  assert.equal(urls.length, 11); urls.length = 6
   await assert.rejects(transport.request('/api/control/pi/team-runs'), error => error.kind === 'validation')
   await assert.rejects(transport.request(`${run}/steps`), error => error.kind === 'validation')
   assert.equal(snapshotGatewayOperation(`${run}/finish`, { expected_revision: 3, state: 'cancelled' }).path, `${run}/finish`)
   assert.equal(snapshotGatewayOperation('/api/control/pi/prompts/enhance', { text: 'plan my week' }).path, '/api/control/pi/prompts/enhance')
-  await assert.rejects(transport.request('/api/control/pi/open-loops/loop_0/state'), error => error.kind === 'validation')
+  await assert.rejects(transport.request('/api/control/pi/open-loops/loop_0/state', { method: 'POST', body: { state: 'done' } }), error => error.kind === 'validation')
   await assert.rejects(transport.request('/api/control/pi/memory/mem_judo/uses/extra'), error => error.kind === 'validation')
   await assert.rejects(transport.request('/api/control/pi/memory/unknown'), error => error.kind === 'validation')
   assert.throws(() => snapshotGatewayOperation('/api/control/pi/prompts/other', {}), error => error.kind === 'validation')

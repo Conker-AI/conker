@@ -50,7 +50,7 @@ export function GatewaySystemStatus({ client }: { client: GatewayControlClient }
           </div>
           <Badge variant={item.status === 'attention' ? 'destructive' : 'outline'} className="shrink-0"><StatusIcon status={item.status} />{statusLabels[item.status]}</Badge>
         </li>)}</ul></CollectionSection>)}
-        <p className="text-xs leading-5 text-muted-foreground">Checked {formatDateTime(report.generatedAt)}. These checks cover core connections, not every tool, schedule or host capability. Findings contain status only; credentials and service responses are never included.</p>
+        <p className="text-xs leading-5 text-muted-foreground">Checked {formatDateTime(report.generatedAt)}. This covers the main connections, not every tool, schedule or server feature.</p>
       </>}
       <RecentServerActions client={client.hostOps} />
     </div>

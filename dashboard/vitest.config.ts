@@ -40,7 +40,7 @@ export default defineConfig({
         'src/components/brand/identity-mark.tsx',
         'src/components/inbox/{inbox-card,recall-notice-card}.tsx',
         'src/components/resilience/{inline-error,skeletons}.tsx',
-        'src/components/gateway/{imported-chats-line,memory-uses-line,open-loops-workspace,share-capture,thinking-status}.tsx',
+        'src/components/gateway/{imported-chats-line,memory-uses-line,open-loop-add,open-loops-workspace,share-capture,thinking-status}.tsx',
         'src/components/{status-badge,message-action-button,reference-section}.tsx',
         'src/components/chat/{chat-feature-error,tool-record}.tsx',
         'src/components/gateway/{mode-chips,system-status,pending-submissions}.tsx',

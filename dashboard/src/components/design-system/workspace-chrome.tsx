@@ -93,13 +93,14 @@ export function WorkspaceRouteActions({ children }: { children: ReactNode }) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" aria-label="More workspace actions">
               {menu.map((item, index) =>
-                isValidElement<{ className?: string; disabled?: boolean; children?: ReactNode; 'aria-label'?: string; menuItem?: boolean; mobileMenu?: boolean; options?: unknown }>(item) ? (
+                isValidElement<{ className?: string; disabled?: boolean; children?: ReactNode; 'aria-label'?: string; menuItem?: boolean; mobileMenu?: boolean; options?: unknown; render?: unknown }>(item) ? (
                   'options' in item.props ? (
                     cloneElement(item, { key: index, menuItem: true, mobileMenu: isMobile })
                   ) : (
                     <DropdownMenuItem
                       key={index}
                       disabled={item.props.disabled}
+                      nativeButton={(item.type === WorkspaceAction || item.type === Button) && !item.props.render}
                       render={cloneElement(item, {
                         ...(item.type === WorkspaceAction ? { menuItem: true } : {}),
                         className: 'w-full justify-start whitespace-normal text-left',

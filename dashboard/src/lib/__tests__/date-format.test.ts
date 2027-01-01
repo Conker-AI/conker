@@ -9,9 +9,9 @@ const pick = (time: DateFormatChoice['time'], date: DateFormatChoice['date']): D
 afterEach(() => setDateFormatChoice(DEVICE_DATE_FORMAT))
 
 describe('date format: following this device', () => {
-  it('writes exactly what the browser writes on its own', () => {
+  it('writes what the browser writes, without seconds', () => {
     const at = new Date(AT)
-    expect(formatDateTime(at)).toBe(at.toLocaleString())
+    expect(formatDateTime(at)).toBe(at.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))
     expect(formatDate(at)).toBe(at.toLocaleDateString())
     expect(formatTime(at)).toBe(at.toLocaleTimeString())
     expect(formatDateTime(AT, { month: 'short', day: 'numeric', ...UTC })).toBe(new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', ...UTC }).format(at))
@@ -67,5 +67,5 @@ describe('date format: date format', () => {
     const shown = formatDateTime(AT, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...UTC }, pick('device', 'dmy'))
     expect(shown).toBe(deviceCycle === 'h23' || deviceCycle === 'h24' ? '20 Nov, 14:05' : '20 Nov, 2:05 pm')
   })
-  it('the full default under a pick', () => expect(formatDateTime(AT, undefined, pick('24h', 'dmy'))).toMatch(/^\d{2}\/\d{2}\/2026, \d{2}:05:09$/))
+  it('the full default under a pick', () => expect(formatDateTime(AT, undefined, pick('24h', 'dmy'))).toMatch(/^\d{2} Nov 2026, \d{2}:05$/))
 })

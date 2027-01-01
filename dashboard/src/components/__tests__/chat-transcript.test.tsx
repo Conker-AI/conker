@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatDateTime } from '@/lib/date-format'
 import { ChatMessageRecord, ChatTranscript } from '@/components/chat/transcript'
 import type { Action, ChatContract, ChatMessage, MessageAction } from '@/lib/chat/contract'
 import { stubResizeObserver } from './jsdom-shims.test'
@@ -70,7 +71,7 @@ describe('ChatMessageRecord: the owner’s message', () => {
     record(message())
     const time = screen.getByRole('article').querySelector('time')!
     expect(time.getAttribute('datetime')).toBe('2026-11-23T09:30:00.000Z')
-    expect(time.getAttribute('aria-label')).toBe(new Date('2026-11-23T09:30:00.000Z').toLocaleString())
+    expect(time.getAttribute('aria-label')).toBe(formatDateTime('2026-11-23T09:30:00.000Z'))
   })
 
   it('keeps a long unbroken message inside the bubble', () => {

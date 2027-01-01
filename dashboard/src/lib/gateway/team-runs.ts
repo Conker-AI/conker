@@ -4,6 +4,7 @@ import { GatewayError, teamRunErrorCodes, type TeamRunErrorCode } from './transp
 import { teamDefinitionSchema } from './teams'
 
 const runId = z.string().regex(/^teamrun_[0-9a-f]{32}$/)
+const teamId = z.string().regex(/^team_[0-9a-f]{32}$/)
 const roleId = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/)
 const count = z.number().int().nonnegative()
 
@@ -45,7 +46,7 @@ const snapshot = z.object({ definition: teamDefinitionSchema, teamRevision: z.nu
 const run = z
   .object({
     id: runId,
-    teamId: z.string().regex(/^team_[0-9a-f]{32}$/),
+    teamId,
     revision: z.number().int().positive(),
     state: z.enum(teamRunStates),
     rootSessionId: z.string().regex(/^ses_[0-9a-f]{16}$/),
@@ -58,7 +59,17 @@ const run = z
 export type GatewayTeamRun = z.infer<typeof run>
 export type GatewayTeamRunStep = z.infer<typeof step>
 
-/** What Pi's Step and Finish bodies carry; src/lib/api/pi-wire.check.ts binds both to pi.d.ts. */
+/** What Pi's Start, Step and Finish bodies carry; src/lib/api/pi-wire.check.ts binds them to pi.d.ts. */
+export const startBody = z
+  .object({
+    request_id: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
+    expected_revision: z.number().int().positive(),
+    source_session_id: z.string().min(1).max(200),
+    text: z.string().trim().min(1).max(8000),
+    budgetMode: z.literal('observed-stop'),
+    acknowledgeCurrentCallMayOvershoot: z.literal(true),
+  })
+  .strict()
 export const stepBody = z
   .object({
     request_id: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
@@ -70,6 +81,7 @@ export const stepBody = z
   })
   .strict()
 export const finishBody = z.object({ expected_revision: z.number().int().positive(), state: z.enum(['completed', 'cancelled']) }).strict()
+export type TeamRunStartBody = z.infer<typeof startBody>
 export type TeamRunStepBody = z.infer<typeof stepBody>
 export type TeamRunFinishBody = z.infer<typeof finishBody>
 
@@ -100,6 +112,7 @@ const refusals: Record<TeamRunErrorCode, string> = {
   blocked_run: 'A stopped run cannot be marked completed. End it as cancelled.',
   team_busy: 'Other team roles are still running. Wait for one to finish, then try again.',
   initial_role: 'The first role has no handoff.',
+  models_required: 'Choose an answer model in Settings > Models first. A team needs one to work.',
 }
 export class TeamRunError extends Error {
   readonly code: TeamRunErrorCode | null
@@ -115,7 +128,7 @@ export class TeamRunError extends Error {
   }
 }
 
-function requestId(kind: string) {
+export function requestId(kind: string) {
   return `ui_${kind}_${crypto.randomUUID().replaceAll('-', '')}`
 }
 
@@ -131,6 +144,22 @@ export function createTeamRunsClient(auth: Pick<GatewayAuthClient, 'request'>) {
     }
   }
   return {
+    /**
+     * Saves a run of a team for one task, inside a chat; no role works until the owner starts it.
+     * The same `request` sent again returns the run it already made, so a retry never makes two.
+     * The screen must say that limits are checked between answers: that is what the two fixed fields mean.
+     */
+    async start(team: { id: string; revision: number }, task: { request: string; sessionId: string; text: string }, signal?: AbortSignal): Promise<GatewayTeamRun> {
+      const selected = parse(teamId, team.id, true)
+      const body = parse(startBody, { request_id: task.request, expected_revision: team.revision, source_session_id: task.sessionId, text: task.text, budgetMode: 'observed-stop', acknowledgeCurrentCallMayOvershoot: true }, true)
+      try {
+        const value = parse(run, await auth.request(`${base}/from-team/${selected}`, { method: 'POST', body, signal }))
+        if (value.teamId !== selected) throw new GatewayError('invalid-response')
+        return value
+      } catch (error) {
+        throw new TeamRunError(error)
+      }
+    },
     async get(id: string, signal?: AbortSignal): Promise<GatewayTeamRun> {
       const selected = parse(runId, id, true)
       const value = parse(run, await auth.request(`${base}/${selected}`, { signal }))

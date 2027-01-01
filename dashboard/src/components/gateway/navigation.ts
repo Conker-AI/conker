@@ -97,7 +97,9 @@ export function gatewayPageNavigation(pathname: string, search: string) {
             ? 'Workflow'
             : route === 'tools' && params.get('view') === 'mcp'
               ? 'MCP servers'
-              : (destination?.title ?? 'Conker')
+              : route === 'system' && requested
+                ? requested[1]
+                : (destination?.title ?? 'Conker')
   const sections = definitions
     .filter(entry => !entry[2])
     .map(([value, label], index) => {

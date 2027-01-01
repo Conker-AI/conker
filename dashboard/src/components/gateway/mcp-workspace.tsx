@@ -466,7 +466,9 @@ export function GatewayMcpWorkspace({ client }: { client: GatewayMcpClient }) {
               />
             ))}
           </ListCard>
-          <p className="text-xs text-muted-foreground">MCP calls use your existing tool approvals and execution history. Public HTTPS servers are supported; local stdio servers and MCP OAuth are not yet available.</p>
+          <p className="text-xs text-muted-foreground">
+            Tools from these servers ask for your approval like any other tool. Conker can connect to servers with a public https address. Servers that run on your own computer, or that need a sign-in page, don’t work yet.
+          </p>
         </>
       )}
       {notice && (

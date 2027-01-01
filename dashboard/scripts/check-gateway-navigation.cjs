@@ -43,6 +43,7 @@ assert.equal(gatewayViewTitle('/tools', '?view=mcp'), 'MCP servers')
 assert.deepEqual(gatewayPageNavigation('/system', '').sections.map(item => item.value), ['overview', 'services', 'backups', 'processes', 'ports', 'terminal', 'native-sessions', 'files'], 'Services replaced Containers in the Server list')
 assert.equal(gatewayPageNavigation('/system', '?tab=containers').activeSection, 'services', 'Containers opens from Services and lights it up')
 assert.equal(gatewayViewTitle('/system', '?tab=containers'), 'Containers')
+assert.equal(gatewayPageNavigation('/system', '?tab=ports').title, 'Ports', 'Each Server page is titled by its own name')
 assert.equal(gatewaySystemSection('?tab=containers'), 'containers', 'old Containers links still open the page')
 assert.equal(gatewayPageNavigation('/agents', '?tab=teams&query=retain').sections.find(item => item.value === 'skills').to, '/agents?tab=skills&query=retain')
 
@@ -114,7 +115,7 @@ assert.doesNotMatch(tools, /Anything that sends, spends or changes something sti
   'The UI must not promise per-run confirmation for workflows configured to allow automatic runs')
 const systemStatus = fs.readFileSync(path.join(root, 'src/components/gateway/system-status.tsx'), 'utf8')
 assert.match(systemStatus, /Core checks passed/)
-assert.match(systemStatus, /not every tool, schedule or host capability/)
+assert.match(systemStatus, /not every tool, schedule or server feature/)
 assert.doesNotMatch(systemStatus, /Everything is working/,
   'Passing core diagnostics must not imply untested capabilities are ready')
 assert.match(workspace, /resolveGatewayRoute\(location\.pathname\)/)
