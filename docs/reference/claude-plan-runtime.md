@@ -85,4 +85,7 @@ The image is versioned on its own, by `subscriptions-vX.Y.Z` tags, and published
 A new Claude Code version means a new image: update `VERSION` and both SHA-512 pins in
 `services/subscriptions/fetch_claude.py` (the registry's `dist.integrity` for
 `@anthropic-ai/claude-code-linux-x64` and `-linux-arm64`), add a changelog entry, and release
-it as above.
+it as above. Check two things against the new version first: the link `claude auth login --claudeai`
+prints is still one `scripts/claude_link.py` accepts, and the current models in
+`dashboard/src/lib/gateway/claude-models.ts` are still what `opus`, `fable`, `sonnet` and `haiku`
+mean to it (the `models` list its stream-json `initialize` request answers with).

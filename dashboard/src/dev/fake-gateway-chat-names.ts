@@ -39,7 +39,7 @@ export function createFakeChatNames(_now: () => number, fail: (status: number) =
     output: { format: record.format, length: record.length, language: record.language, level: record.level, effort: record.effort },
     effortSupport: [
       { modelId: 'qwen2.5:3b', providerId: 'ollama', applies: false },
-      { modelId: 'claude-sonnet-5-5', providerId: 'claude-code', applies: null },
+      { modelId: 'claude-sonnet-5-6', providerId: 'claude-code', applies: null },
     ],
   })
 
