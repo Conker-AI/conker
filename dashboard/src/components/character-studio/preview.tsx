@@ -95,7 +95,7 @@ export function CharacterPreview({ profile }: { profile: CharacterDraft }) {
             </Select>
           </div>
         </div>
-        <p className="text-xs leading-5 text-muted-foreground">Unassigned states use the main portrait. Focus follows its motion setting; reduced motion always uses a still portrait.</p>
+        <p className="text-xs leading-5 text-muted-foreground">States without their own picture use the main portrait.</p>
         <div className="space-y-3 border-t pt-4">
           <p className="text-sm font-medium">Try the conversation</p>
           <p className="text-sm leading-6 text-muted-foreground break-words">{profile.studio.examples.prompt || 'Add a sample question in Speaking style.'}</p>
@@ -134,7 +134,7 @@ export function CharacterPreview({ profile }: { profile: CharacterDraft }) {
               {error}
             </p>
           )}
-          <p className="text-xs leading-5 text-muted-foreground">Plays back your written example. A model is not connected to this preview.</p>
+          <p className="text-xs leading-5 text-muted-foreground">This plays back your written example. No model is used.</p>
         </div>
         <div className="space-y-3 border-t pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">

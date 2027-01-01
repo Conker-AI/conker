@@ -11,6 +11,8 @@ import { formatDateTime } from '@/lib/date-format'
 
 const storageKey = 'conker:last-filesystem-request'
 const icons = { directory: Folder, file: File, symlink: Link2, other: FileQuestion } as const
+const kindLabels = { directory: 'Folder', file: 'File', symlink: 'Shortcut', other: 'Other' } as const
+const stateLabels = { dispatching: 'Opening…', awaiting_approval: 'Waiting for your approval', unknown: 'Result unknown', failed: 'Failed', complete: 'Up to date' } as const
 
 function parent(path: string) {
   const parts = path.split('/').filter(Boolean)
@@ -19,10 +21,10 @@ function parent(path: string) {
 }
 
 function age(seconds: number | null) {
-  if (seconds === null) return 'age unavailable'
-  if (seconds < 60) return `${Math.round(seconds)}s old`
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m old`
-  return `${Math.round(seconds / 3600)}h old`
+  if (seconds === null) return 'Time unknown'
+  if (seconds < 60) return `${Math.round(seconds)}s ago`
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`
+  return `${Math.round(seconds / 3600)} hr ago`
 }
 
 export function GatewayFilesystemWorkspace({ client }: { client: GatewayFilesystemClient }) {
@@ -91,25 +93,25 @@ export function GatewayFilesystemWorkspace({ client }: { client: GatewayFilesyst
   }
 
   return <GatewayPageFrame><div className="space-y-6">
-    <PageHeader actionsOnly title="Files" description="Browse names and folders inside roots configured by the server operator." density="compact" actions={root ? <WorkspaceAction disabled={pending} onClick={() => void request(root.id, currentPath)}><RefreshCw />{pending ? 'Checking…' : directory ? 'New listing' : 'Open root'}</WorkspaceAction> : undefined} />
-    <div className="flex flex-wrap items-center gap-2 border-y py-3 text-xs text-muted-foreground"><ShieldCheck className="size-4" /><span>Directory listing only</span><span aria-hidden="true">·</span><span>No file contents, editing, uploads, deletes, or shell access</span></div>
+    <PageHeader actionsOnly title="Files" description="Look through the folders on your server that Conker is allowed to see." density="compact" actions={root ? <WorkspaceAction disabled={pending} onClick={() => void request(root.id, currentPath)}><RefreshCw />{pending ? 'Checking…' : directory ? 'Refresh' : 'Open folder'}</WorkspaceAction> : undefined} />
+    <div className="flex flex-wrap items-center gap-2 border-y py-3 text-xs text-muted-foreground"><ShieldCheck className="size-4" /><span>Names only. Files can’t be opened, changed or deleted here.</span></div>
 
     {catalogue?.mode === 'configured' && <section className="grid gap-3 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] sm:items-end">
-      <label className="grid gap-1.5 text-sm font-medium">Configured root
+      <label className="grid gap-1.5 text-sm font-medium">Folder
         <Select value={selectedRoot} onValueChange={value => { if (value !== null) chooseRoot(value) }} items={[...catalogue.roots.map((item) => ({ value: item.id, label: item.id }))]}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{catalogue.roots.map(item => <SelectItem key={item.id} value={item.id}>{item.id}</SelectItem>)}</SelectContent></Select>
       </label>
-      <div className="min-w-0"><p className="text-xs text-muted-foreground">Operator path</p><p className="mt-1 truncate font-mono text-sm" title={root?.path}>{root?.path}</p></div>
+      <div className="min-w-0"><p className="text-xs text-muted-foreground">Where it is on the server</p><p className="mt-1 truncate font-mono text-sm" title={root?.path}>{root?.path}</p></div>
     </section>}
 
     {error && <div className="flex items-start gap-3 border-y py-4 text-sm text-destructive-foreground" role="alert"><CircleAlert className="mt-0.5 size-4 shrink-0" /><div><p>{error}</p>{directory && <Button className="mt-3" variant="outline" size="sm" disabled={pending} onClick={() => void inspect()}>Check saved request</Button>}</div></div>}
-    {catalogue?.mode === 'unavailable' && <div className="border-y py-12 text-center"><FolderOpen className="mx-auto size-6 text-muted-foreground" /><p className="mt-3 text-sm font-medium">File browsing is unavailable</p><p className="mx-auto mt-1 max-w-lg text-sm text-muted-foreground">The server reported {catalogue.code.replaceAll('_', ' ')}. Configure an explicit read-only root on the host before using this screen.</p></div>}
-    {!pending && catalogue?.mode === 'configured' && !directory && !error && <div className="border-y py-12 text-center"><FolderOpen className="mx-auto size-6 text-muted-foreground" /><p className="mt-3 text-sm font-medium">Choose what to inspect</p><p className="mx-auto mt-1 max-w-lg text-sm text-muted-foreground">Open the selected root to create one bounded directory request. Conker will not crawl subfolders automatically.</p></div>}
+    {catalogue?.mode === 'unavailable' && <div className="border-y py-12 text-center"><FolderOpen className="mx-auto size-6 text-muted-foreground" /><p className="mt-3 text-sm font-medium">File browsing is unavailable</p><p className="mx-auto mt-1 max-w-lg text-sm text-muted-foreground">No folder on your server is shared with Conker yet. Reason: {catalogue.code.replaceAll('_', ' ')}.</p></div>}
+    {!pending && catalogue?.mode === 'configured' && !directory && !error && <div className="border-y py-12 text-center"><FolderOpen className="mx-auto size-6 text-muted-foreground" /><p className="mt-3 text-sm font-medium">Nothing opened yet</p><p className="mx-auto mt-1 max-w-lg text-sm text-muted-foreground">Press Open folder to see what is inside. Subfolders open one at a time.</p></div>}
 
     {directory && <>
-      <section className="flex flex-wrap items-center justify-between gap-3 border-b pb-4"><div className="flex flex-wrap items-center gap-2"><Badge variant={directory.state === 'complete' ? 'secondary' : directory.state === 'failed' ? 'destructive' : 'outline'}>{directory.state.replaceAll('_', ' ')}</Badge>{directory.listing?.truncated && <Badge variant="outline">Limited to {directory.limit}</Badge>}{directory.receiptStatus && <Badge variant="outline">Result not confirmed</Badge>}</div><p className="text-xs text-muted-foreground">{age(directory.currentAgeSeconds)}</p></section>
-      {directory.approvalRequired && <div className="flex flex-wrap items-center justify-between gap-3 border p-4"><div><p className="text-sm font-medium">Owner approval is required</p><p className="mt-1 text-sm text-muted-foreground">Continue this exact saved listing request. No second directory read will be created.</p></div><Button variant="outline" disabled={pending} onClick={() => void resume()}>Continue request</Button></div>}
-      {directory.state === 'unknown' && <div className="flex flex-wrap items-center justify-between gap-3 border p-4"><div><p className="text-sm font-medium">The listing outcome is unknown</p><p className="mt-1 text-sm text-muted-foreground">Check whether the earlier request went through, without sending it again.</p></div><Button variant="outline" disabled={pending} onClick={() => void inspect()}>Check request</Button></div>}
-      {directory.state === 'failed' && <p className="text-sm text-destructive-foreground">The saved listing failed validation. No directory data is shown.</p>}
+      <section className="flex flex-wrap items-center justify-between gap-3 border-b pb-4"><div className="flex flex-wrap items-center gap-2"><Badge variant={directory.state === 'complete' ? 'secondary' : directory.state === 'failed' ? 'destructive' : 'outline'}>{stateLabels[directory.state]}</Badge>{directory.listing?.truncated && <Badge variant="outline">First {directory.limit} only</Badge>}{directory.receiptStatus && <Badge variant="outline">Result not confirmed</Badge>}</div><p className="text-xs text-muted-foreground">{age(directory.currentAgeSeconds)}</p></section>
+      {directory.approvalRequired && <div className="flex flex-wrap items-center justify-between gap-3 border p-4"><div><p className="text-sm font-medium">This needs your approval</p><p className="mt-1 text-sm text-muted-foreground">Approve it in your Inbox, then continue. The folder is read once.</p></div><Button variant="outline" disabled={pending} onClick={() => void resume()}>Continue request</Button></div>}
+      {directory.state === 'unknown' && <div className="flex flex-wrap items-center justify-between gap-3 border p-4"><div><p className="text-sm font-medium">We don’t know if the folder was read</p><p className="mt-1 text-sm text-muted-foreground">Check whether the earlier request went through, without sending it again.</p></div><Button variant="outline" disabled={pending} onClick={() => void inspect()}>Check request</Button></div>}
+      {directory.state === 'failed' && <p className="text-sm text-destructive-foreground">The folder couldn’t be read safely, so nothing is shown. Open it again to retry.</p>}
       {directory.listing && <section aria-label="Directory contents" className="space-y-3">
         <nav aria-label="Current directory" className="flex min-h-10 flex-wrap items-center gap-1 border-b pb-3">
           <Button variant="ghost" size="sm" className="px-2 font-mono" onClick={() => void request(directory.rootId, '')}>{directory.rootId}</Button>
@@ -117,9 +119,9 @@ export function GatewayFilesystemWorkspace({ client }: { client: GatewayFilesyst
         </nav>
         {directory.path && <Button variant="outline" size="sm" onClick={() => void request(directory.rootId, parent(directory.path))}>Up one folder</Button>}
         <div className="divide-y border-y">
-          {rows.length === 0 ? <div className="py-12 text-center"><p className="text-sm font-medium">This directory is empty</p><p className="mt-1 text-sm text-muted-foreground">No names were returned in this listing.</p></div> : rows.map(item => <DirectoryRow key={item.path} item={item} pending={pending} onOpen={() => void request(directory.rootId, item.path)} />)}
+          {rows.length === 0 ? <div className="py-12 text-center"><p className="text-sm font-medium">This folder is empty</p><p className="mt-1 text-sm text-muted-foreground">There is nothing in it.</p></div> : rows.map(item => <DirectoryRow key={item.path} item={item} pending={pending} onOpen={() => void request(directory.rootId, item.path)} />)}
         </div>
-        <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground"><span>{rows.length} {rows.length === 1 ? 'entry' : 'entries'}</span><span>Sampled {formatDateTime(directory.listing.sampledAt)}</span><span>Names and kinds only</span></div>
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground"><span>{rows.length} {rows.length === 1 ? 'entry' : 'entries'}</span><span>Read {formatDateTime(directory.listing.sampledAt)}</span></div>
       </section>}
     </>}
   </div></GatewayPageFrame>
@@ -127,7 +129,7 @@ export function GatewayFilesystemWorkspace({ client }: { client: GatewayFilesyst
 
 function DirectoryRow({ item, pending, onOpen }: { item: GatewayDirectoryEntry; pending: boolean; onOpen: () => void }) {
   const Icon = icons[item.kind]
-  const content = <><span className="flex size-8 shrink-0 items-center justify-center rounded-md border"><Icon className="size-4 text-muted-foreground" /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{item.name}</span><span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">{item.path}</span></span><Badge variant="outline">{item.kind}</Badge></>
+  const content = <><span className="flex size-8 shrink-0 items-center justify-center rounded-md border"><Icon className="size-4 text-muted-foreground" /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{item.name}</span><span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">{item.path}</span></span><Badge variant="outline">{kindLabels[item.kind]}</Badge></>
   return item.kind === 'directory'
     ? <button type="button" disabled={pending} onClick={onOpen} className="flex min-h-16 w-full items-center gap-3 px-2 py-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">{content}<ChevronRight className="size-4 shrink-0 text-muted-foreground" /></button>
     : <div className="flex min-h-16 items-center gap-3 px-2 py-3">{content}</div>

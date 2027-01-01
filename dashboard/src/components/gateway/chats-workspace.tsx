@@ -149,7 +149,7 @@ export function GatewayChatsWorkspace({
                 ? 'Couldn’t refresh chats. Showing the last loaded results.'
                 : 'Chats could not be loaded. Try refreshing.'
               : null
-  const snapshot = directory.pending === 'refresh' ? 'Showing previously loaded chats while refreshing.' : 'Loaded chats are a snapshot. Refresh chats to include changes.'
+  const snapshot = directory.pending === 'refresh' ? 'Showing previously loaded chats while refreshing.' : null
   const emptyContent = !directory.loaded ? error ? <InlineError error={null} title="Chats didn’t load" description={error} onRetry={() => directory.refresh()} /> : <ListSkeleton rows={5} label="Loading chats…" /> : undefined
   const olderNote = directory.error === 'older' || directory.error === 'cursor' ? error : !directory.nextCursor && !directory.error ? 'You’ve reached the end of these results.' : null
   return (
@@ -322,7 +322,7 @@ export function GatewayChatsWorkspace({
               to={`/chat?session=${encodeURIComponent(session.id)}`}
               icon={<MessageSquare />}
               title={session.title ? `${session.title}${session.titleTruncated ? '…' : ''}` : 'Untitled chat'}
-              sub={session.summaryPreview ? `${session.summaryPreview}${session.summaryTruncated ? '…' : ''}` : 'Continue this conversation'}
+              sub={session.summaryPreview ? `${session.summaryPreview}${session.summaryTruncated ? '…' : ''}` : undefined}
               meta={<ShownTime at={session.createdAt} />}
             />
           ))}

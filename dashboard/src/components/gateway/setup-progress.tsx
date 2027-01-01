@@ -21,17 +21,17 @@ import { formatDateTime } from '@/lib/date-format'
 const setupPhases: { title: string; description: string; steps: SetupStep['id'][] }[] = [
   {
     title: 'First conversation',
-    description: 'Secure the owner channel, shape the companion, and verify an answer model.',
+    description: 'Lock Conker to you, set up your companion and pick a model that answers.',
     steps: ['security', 'companion', 'model'],
   },
   {
-    title: 'Working boundaries',
+    title: 'What it may do',
     description: 'Choose memory and tools, then review what can run automatically.',
     steps: ['memory', 'capabilities', 'boundaries'],
   },
   {
-    title: 'Recovery and proof',
-    description: 'Create a recoverable snapshot and prove the assembled path end to end.',
+    title: 'Backup and final test',
+    description: 'Make a backup you can restore, then test everything together.',
     steps: ['protection', 'rehearsal'],
   },
 ]
@@ -285,7 +285,7 @@ function RehearsalControl({ client, onRecorded }: { client: GatewayControlClient
     <div className="divide-y rounded-md border">{rows.map(item => <div key={item.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 p-3">
       <span className={cn('mt-0.5 flex size-7 items-center justify-center rounded-full border text-muted-foreground', item.phase.state === 'complete' && 'border-primary bg-primary text-primary-foreground', ['refused', 'outcome_unknown', 'invalid_policy'].includes(item.phase.state) && 'border-destructive/50 text-destructive-foreground')}>{item.phase.state === 'complete' ? <Check className="size-4" /> : item.phase.state === 'awaiting_owner' ? <CircleDashed className="size-4" /> : ['refused', 'outcome_unknown', 'invalid_policy'].includes(item.phase.state) ? <AlertCircle className="size-4" /> : <Circle className="size-4" />}</span>
       <div className="min-w-0"><div className="flex flex-wrap items-baseline justify-between gap-2"><p className="text-sm font-medium">{item.title}</p><span className="text-xs text-muted-foreground">{item.phase.state === 'complete' ? 'Verified' : item.phase.state === 'awaiting_owner' ? 'Waiting for you' : item.phase.state === 'missing' ? 'Not yet' : 'Needs attention'}</span></div><p className="mt-1 text-xs leading-5 text-muted-foreground">{plainWords(item.phase.detail)}</p>
-        {item.id === 'conversation' && item.phase.state === 'missing' && <Button className="mt-2" variant="outline" size="sm" render={<Link to="/chat" />}><MessageSquare />Open companion</Button>}
+        {item.id === 'conversation' && item.phase.state === 'missing' && <Button className="mt-2" variant="outline" size="sm" render={<Link to="/chat" />}><MessageSquare />Start a chat</Button>}
         {item.id === 'memory' && item.phase.state === 'missing' && <Button className="mt-2" variant="outline" size="sm" disabled={pending !== ''} onClick={() => void reviewMemory()}>{pending === 'memory' ? 'Recording…' : 'I reviewed memory setup'}</Button>}
         {item.id === 'approval' && item.phase.state === 'missing' && <Button className="mt-2" variant="outline" size="sm" disabled={pending !== ''} onClick={() => void startApproval()}>{pending === 'approval' ? 'Starting…' : 'Start approval check'}</Button>}
         {item.id === 'approval' && item.phase.state === 'awaiting_owner' && <div className="mt-2 flex flex-wrap gap-2"><Button variant="outline" size="sm" render={<Link to="/inbox" />}>Review in Inbox</Button><Button size="sm" disabled={!rehearsal.approvalRequestId || pending !== ''} onClick={() => void finishApproval()}>{pending === 'approval' ? 'Checking…' : 'Finish approved check'}</Button></div>}
@@ -358,10 +358,10 @@ export function GatewaySetupProgress({ client }: { client: GatewayControlClient 
             {current.id === 'boundaries' && <BoundaryReview client={client} expectedRevision={current.evidence[0]?.revision ?? 0} onRecorded={refresh} />}
             {current.id === 'protection' && <ProtectionControl client={client} onSaved={refresh} />}
             {current.id === 'rehearsal' && <RehearsalControl client={client} onRecorded={refresh} />}
-          </> : <div className="flex flex-wrap items-center justify-between gap-4"><div className="max-w-2xl"><h2 id="next-step-title" className="text-base leading-6 font-semibold">{error ? 'Setup was complete at the last check' : 'Setup is complete'}</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">{error ? 'Refresh setup to check it’s still up to date.' : 'Every required check passed, and your optional choices are saved.'}</p></div><Button render={<Link to="/chat" />}><MessageSquare />Open companion<ArrowRight /></Button></div>}
+          </> : <div className="flex flex-wrap items-center justify-between gap-4"><div className="max-w-2xl"><h2 id="next-step-title" className="text-base leading-6 font-semibold">{error ? 'Setup was complete at the last check' : 'Setup is complete'}</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">{error ? 'Refresh setup to check it’s still up to date.' : 'Every required check passed, and your optional choices are saved.'}</p></div><Button render={<Link to="/chat" />}><MessageSquare />Start a chat<ArrowRight /></Button></div>}
         </section>
         <aside aria-labelledby="setup-steps-title" className="min-w-0 space-y-5 xl:sticky xl:top-6">
-          <div><h2 id="setup-steps-title" className="text-base font-semibold">All setup steps</h2><p className="mt-1 text-sm leading-5 text-muted-foreground">Three phases take Conker from a secured install to a proven daily workspace.</p></div>
+          <div><h2 id="setup-steps-title" className="text-base font-semibold">All setup steps</h2><p className="mt-1 text-sm leading-5 text-muted-foreground">Do them in order. You can stop and come back at any time.</p></div>
           <div className="divide-y border-y">{setupPhases.map((phase, phaseIndex) => <section key={phase.title} className="py-4" aria-labelledby={`setup-phase-${phaseIndex}`}>
             <div className="mb-2"><h3 id={`setup-phase-${phaseIndex}`} className="text-sm font-semibold">{phase.title}</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">{phase.description}</p></div>
             <ol>{phase.steps.map(id => {
@@ -376,7 +376,7 @@ export function GatewaySetupProgress({ client }: { client: GatewayControlClient 
           </section>)}</div>
         </aside>
       </div>
-      <p className="text-xs leading-5 text-muted-foreground">Checked {formatDateTime(status.generatedAt)}. Secret values are never included in this status.</p>
+      <p className="text-xs leading-5 text-muted-foreground">Checked {formatDateTime(status.generatedAt)}.</p>
     </div>
   </GatewayPageFrame>
 }

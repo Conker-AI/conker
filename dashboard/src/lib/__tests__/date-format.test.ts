@@ -9,9 +9,9 @@ const pick = (time: DateFormatChoice['time'], date: DateFormatChoice['date']): D
 afterEach(() => setDateFormatChoice(DEVICE_DATE_FORMAT))
 
 describe('date format: following this device', () => {
-  it('writes exactly what the browser writes on its own', () => {
+  it('writes what the browser writes, without seconds', () => {
     const at = new Date(AT)
-    expect(formatDateTime(at)).toBe(at.toLocaleString())
+    expect(formatDateTime(at)).toBe(at.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))
     expect(formatDate(at)).toBe(at.toLocaleDateString())
     expect(formatTime(at)).toBe(at.toLocaleTimeString())
     expect(formatDateTime(AT, { month: 'short', day: 'numeric', ...UTC })).toBe(new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', ...UTC }).format(at))
