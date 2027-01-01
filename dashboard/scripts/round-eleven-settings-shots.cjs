@@ -84,8 +84,8 @@ async function steps(context, width, theme) {
   await page.waitForTimeout(1000) // the toolbar measures itself once, then folds what does not fit
   const folded = await more.isVisible()
   if (folded) await more.click()
-  await page.getByRole('button', { name: 'Prompt template: none' }).filter({ visible: true }).first().click()
-  await page.getByRole('menuitem', { name: /^Research/ }).click()
+  await page.getByRole('button', { name: 'Prompt template: Default' }).filter({ visible: true }).first().click()
+  await page.getByRole('menuitemradio', { name: /^Research/ }).click()
   await page.getByText('Still empty: Subject. You can send without them.').waitFor()
   if (folded) { await page.keyboard.press('Escape'); await page.getByRole('dialog', { name: 'More options' }).waitFor({ state: 'hidden' }).catch(() => {}) }
   await snap('5-chat-template-optional', true)
