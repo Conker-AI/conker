@@ -97,7 +97,7 @@ export function GatewayModelPicker({
 
   useEffect(() => {
     if (!connect || !catalogue) return
-    connect({ layout, effort: effortValue, ready: hasEffort && effortReady, setEffort: next => void chooseEffort.current(next) })
+    connect({ layout, effort: effortValue, ready: hasEffort && effortReady, setEffort: next => chooseEffort.current(next) })
     return () => connect(null)
   }, [connect, catalogue, layout, effortValue, hasEffort, effortReady])
 
@@ -142,10 +142,13 @@ export function GatewayModelPicker({
         auto={Boolean(router)}
         lostModel={lostModel}
         selected={value || (router ? AUTO_KEY : selectedModelId)}
-        onSelect={key => onChange(key === AUTO_KEY ? '' : key)}
+        onSelect={key => {
+          mode?.takeOver()
+          onChange(key === AUTO_KEY ? '' : key)
+        }}
         effort={
           effort
-            ? { value: chatEffort.effort, onChange: next => void chatEffort.choose(next), disabled: disabled || chatEffort.saving || !chatEffort.ready, note: chatEffort.note, error: chatEffort.error, newChat: chatEffort.newChat }
+            ? { value: chatEffort.effort, onChange: next => { mode?.takeOver(); void chatEffort.choose(next) }, disabled: disabled || chatEffort.saving || !chatEffort.ready, note: chatEffort.note, error: chatEffort.error, newChat: chatEffort.newChat }
             : undefined
         }
         add={missing ? { count: missing, pending: adding, error: addError, onAdd: () => void addClaude() } : undefined}

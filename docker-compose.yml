@@ -202,7 +202,7 @@ services:
       # A new key starts with Conker's built-in tools only: web search and reading,
       # its Terminal and package installs, by exact id so Settings, Access can
       # switch each off. The access layers still decide what runs without asking.
-      TOOLGATE_BOOTSTRAP_SCOPES: ${PI_TOOLGATE_SCOPES:-tool:research.search,tool:research.fetch,tool:research.fetch-batch,tool:sandbox.run,tool:sandbox.install}
+      TOOLGATE_BOOTSTRAP_SCOPES: ${PI_TOOLGATE_SCOPES:-tool:research.web,tool:research.search,tool:research.fetch,tool:research.fetch-batch,tool:sandbox.run,tool:sandbox.install}
       # Model text (the tool-text role) comes from Pi, with ToolGate's own key. Both stay empty
       # until ./install.sh writes the key, and ToolGate keeps its own model.
       TOOLGATE_PI_URL: ${TOOLGATE_PI_SERVICE_KEY:+http://pi:8050}

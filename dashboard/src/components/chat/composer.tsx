@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { MoreHorizontal, Square } from 'lucide-react'
 import { AnimatedIconButton } from '@/components/icons/animated/animated-icon'
 import { SendIcon } from '@/components/icons/animated/icons'
@@ -9,7 +9,7 @@ import { useEnterSends } from '@/pwa/enter-key'
 import { Textarea } from '@/components/ui/textarea'
 import { useServerSetting } from '@/settings/server-setting'
 import type { ChatContract } from '@/lib/chat/contract'
-import { ComposerItemContext, FOLD_BELOW, itemSummary, splitComposerItems, withItemValue, type ComposerItemId, type ComposerItemValues } from './composer-items'
+import { ComposerItemContext, ComposerSendContext, FOLD_BELOW, itemSummary, splitComposerItems, withItemValue, type ComposerItemId, type ComposerItemValues } from './composer-items'
 
 /** The chat column; its width follows Chat width (Settings, Appearance) through --chat-width (styles/design-system.css). */
 export const conversationColumn = 'mx-auto w-full max-w-(--chat-width) px-4 sm:px-6'
@@ -36,8 +36,13 @@ function ComposerOverflow({ values, children }: { values: string[]; children: Re
   </Popover>
 }
 
-export function ChatComposerFrame({ id, label, placeholder, value, onChange, onSend, disabled, inputRef, controls, settings, actions, feedback, input }: ComposerFrameProps) {
+export function ChatComposerFrame({ id, label, placeholder, value, onChange, onSend: sendNow, disabled, inputRef, controls, settings, actions, feedback, input }: ComposerFrameProps) {
   const localInput = useRef<HTMLTextAreaElement>(null)
+  // The mode may hold Send until it has chosen; what then runs is the newest handler, not this render's.
+  const gate = useContext(ComposerSendContext)
+  const latestSend = useRef(sendNow)
+  useLayoutEffect(() => { latestSend.current = sendNow })
+  const onSend = () => gate(() => latestSend.current())
   // Send with Ctrl+Enter: Enter always makes a new line and Ctrl (or Cmd) + Enter sends, on any screen.
   const ctrlSends = useServerSetting<'enter' | 'ctrl_enter'>('chats.send_with', 'enter') === 'ctrl_enter'
   const enterSends = useEnterSends() && !ctrlSends

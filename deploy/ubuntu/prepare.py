@@ -16,7 +16,7 @@ os.umask(0o077)
 root = Path.cwd()
 # A new ToolGate key starts with Conker's built-in tools, as in the repository layout.
 BUILT_IN_TOOLS = (
-    "tool:research.search,tool:research.fetch,tool:research.fetch-batch,"
+    "tool:research.web,tool:research.search,tool:research.fetch,tool:research.fetch-batch,"
     "tool:sandbox.run,tool:sandbox.install"
 )
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))

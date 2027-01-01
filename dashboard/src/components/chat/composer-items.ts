@@ -57,6 +57,9 @@ export function splitComposerItems(settings: ReactNode, actions: ReactNode) {
   return { items: found.sort(byId), actions: rest }
 }
 
+/** Runs Send, at once or when the composer's mode has chosen the settings for the message. */
+export const ComposerSendContext = createContext<(send: () => void) => void>(send => send())
+
 type Report = (id: ComposerItemId, value: string | null) => void
 export const ComposerItemContext = createContext<Report | null>(null)
 

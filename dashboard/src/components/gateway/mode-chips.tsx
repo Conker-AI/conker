@@ -37,7 +37,7 @@ export function ModeChip({ id, label, icon: Icon, value, defaultValue, options, 
         <div className="space-y-1">
           <span className="text-xs font-medium text-muted-foreground">{label}</span>
           <SegmentedControl size="sm" role="radiogroup" aria-label={label} className="w-full">
-            {options.map(([option, optionLabel]) => <SegmentedControlItem key={option} role="radio" aria-checked={value === option} data-pressed={value === option ? '' : undefined} className="flex-1 px-1" onClick={() => { if (value !== option) onPick(option) }}>{optionLabel}</SegmentedControlItem>)}
+            {options.map(([option, optionLabel]) => <SegmentedControlItem key={option} role="radio" aria-checked={value === option} data-pressed={value === option ? '' : undefined} className="flex-1 px-1" onClick={() => { if (value !== option) { mode?.takeOver(); onPick(option) } }}>{optionLabel}</SegmentedControlItem>)}
           </SegmentedControl>
           <p className="text-xs text-muted-foreground">{hint}</p>
         </div>
