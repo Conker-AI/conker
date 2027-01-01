@@ -385,7 +385,7 @@ export const agentConfiguration = z
       .record(agentReference, z.enum(['allow', 'ai', 'ask']))
       .refine(value => Object.keys(value).length <= 1000)
       .optional(),
-    // Up to three skills an agent always carries; Pi leaves the key out when there are none.
+    // The skills an agent may open by itself; Pi leaves the key out when there are none.
     skillIds: z
       .array(
         z
@@ -393,7 +393,7 @@ export const agentConfiguration = z
           .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
           .max(64),
       )
-      .max(3)
+      .max(20)
       .refine(values => new Set(values).size === values.length)
       .optional(),
     memory: z

@@ -11,7 +11,6 @@ import { PageTitle } from '@/components/design-system'
 import type { GatewayControlClient } from '@/lib/gateway/control'
 import { GatewayModelPicker } from './model-picker'
 import { GatewayAgentPicker } from './agent-picker'
-import { GatewaySkillPicker } from './skill-picker'
 import { Bot } from 'lucide-react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { Button } from '@/components/ui/button'
@@ -26,12 +25,12 @@ import { ComposerModeProvider, ConversationStarters, ModePresetControl, NewChatC
 
 /** New-chat composer with the agent identity, draft, privacy, recovery and start controls shown before a conversation exists. */
 export function NewChatView({ visible, firstAgent, activeAgentName, firstMessage, setFirstMessage, newChatComposer, createPending, sendPending, createUnknown, dictating,
-  startChat, templateActive, firstValue, firstPrivacy, client, draftController, control, setFirstAgent, firstModel, setFirstModel, firstSkills, setSkillChoices,
+  startChat, templateActive, firstValue, firstPrivacy, client, draftController, control, setFirstAgent, firstModel, setFirstModel,
   setThinkChoice, firstEffort, setFirstEffort, setFirstPrivacy, setDictating, draftEntries, createError, pendingStart, recoverChatStart, startMissing }: {
   visible: boolean; firstAgent: string; activeAgentName: string; firstMessage: string; setFirstMessage: (text: string) => void; newChatComposer: RefObject<HTMLTextAreaElement | null>
   createPending: boolean; sendPending: boolean; createUnknown: 'unchecked' | 'checked' | null; dictating: boolean; startChat: () => Promise<void>; templateActive: boolean
   firstValue: DraftValue; firstPrivacy: NewChatPrivacy; client: GatewayRuntimeClient; draftController: DraftController; control?: GatewayControlClient
-  setFirstAgent: (agentId: string) => void; firstModel: string; setFirstModel: (modelId: string) => void; firstSkills: string[]; setSkillChoices: (id: string, skillIds: string[]) => void; setThinkChoice: (id: string, think: boolean) => void; firstEffort: ChatEffort; setFirstEffort: (effort: ChatEffort) => void
+  setFirstAgent: (agentId: string) => void; firstModel: string; setFirstModel: (modelId: string) => void; setThinkChoice: (id: string, think: boolean) => void; firstEffort: ChatEffort; setFirstEffort: (effort: ChatEffort) => void
   setFirstPrivacy: (privacy: NewChatPrivacy, reviewed?: string) => void; setDictating: Dispatch<SetStateAction<boolean>>; draftEntries: Record<string, DraftEntry>; createError: string | null
   pendingStart: PendingDraftStart | null; recoverChatStart: (replay?: boolean) => Promise<void>; startMissing: boolean
 }) {
@@ -51,7 +50,6 @@ export function NewChatView({ visible, firstAgent, activeAgentName, firstMessage
             <ModePresetControl />{control && <GatewayAgentPicker compact client={control} value={firstAgent} disabled={createPending || sendPending || Boolean(createUnknown)} onChange={setFirstAgent} />}</>} actions={<>
               <TemplatePicker draftKey="new" client={control?.promptTemplates} disabled={createPending || sendPending || Boolean(createUnknown)} />
               {control && <GatewayModelPicker client={control} value={firstModel} disabled={createPending || sendPending || Boolean(createUnknown)} manualRequired={firstPrivacy.harnessDisabled} onChange={setFirstModel} effort={{ sessionId: null, pending: { value: firstEffort, set: setFirstEffort } }} />}
-              <GatewaySkillPicker client={client} value={firstSkills} disabled={createPending || sendPending || Boolean(createUnknown)} harnessDisabled={firstPrivacy.harnessDisabled} onChange={ids => setSkillChoices('__new__', ids)} />
               <ThinkControl companion={firstAgent === 'companion'} checked={firstValue.think} disabled={createPending || sendPending || Boolean(createUnknown)} harnessDisabled={firstPrivacy.harnessDisabled} onChange={think => setThinkChoice('__new__', think)} />
               <SearchControl />
               <NewChatPrivacyControl revisionKey={JSON.stringify(firstValue.privacy)} value={firstPrivacy} disabled={createPending || sendPending || Boolean(createUnknown)} onChange={setFirstPrivacy} />

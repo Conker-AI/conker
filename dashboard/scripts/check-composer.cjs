@@ -66,7 +66,7 @@ assert.doesNotMatch(composer, /className="max-h-\[min[^"]*rounded-none border-0/
 assert.match(composer, /enterKeyHint=\{enterSends \? 'send' : 'enter'\}/, 'Phones keep Enter for a new line')
 
 // Each control registers itself, reports its value and shows when it differs from the default.
-for (const [file, id] of [['template-composer.tsx', 'template'], ['model-picker.tsx', 'model'], ['skill-picker.tsx', 'skills'], ['chat-output-control.tsx', 'output'], ['think-control.tsx', 'think'], ['mode-chips.tsx', 'search'], ['session-access-control.tsx', 'access'], ['privacy-control.tsx', 'incognito'], ['new-chat-privacy-control.tsx', 'incognito']]) {
+for (const [file, id] of [['template-composer.tsx', 'template'], ['model-picker.tsx', 'model'], ['chat-output-control.tsx', 'output'], ['think-control.tsx', 'think'], ['mode-chips.tsx', 'search'], ['session-access-control.tsx', 'access'], ['privacy-control.tsx', 'incognito'], ['new-chat-privacy-control.tsx', 'incognito']]) {
   const source = read(`src/components/gateway/${file}`)
   assert.match(source, new RegExp(`composerItem\\(\\w+, '${id}'\\)`), `${file} is the ${id} item`)
   const chip = ['think', 'search'].includes(id)

@@ -11,7 +11,6 @@ import { GatewayHeader } from './header'
 import type { Action, ChatContract, RecoveryAction } from '@/lib/chat/contract'
 import type { GatewayControlClient } from '@/lib/gateway/control'
 import { GatewayModelPicker } from './model-picker'
-import { GatewaySkillPicker } from './skill-picker'
 import { ThinkControl } from './think-control'
 import { ChatDetails } from './chat-details'
 import { type Dispatch, type RefObject, type SetStateAction, type ReactNode } from 'react'
@@ -44,7 +43,7 @@ import { AnswerToolsContext } from '@/lib/chat/answer-tools-context'
 export function OpenChatView({ visible, knownForgotten, current, safeSessions, selected, control, pending, historyLoading, attempt, chat, observation, focusedMessageId,
   thinkingCancellation, draftController, replyComposer, operation, detailPending, sendPending, resumeTurn, client, privacy,
   harnessBySession, active, draftEntries, forgottenIds, draft, recover, recoveryActions, reviewed, setReviewed, safeTaskIntent, workspace, selectedValue, activeAgentId,
-  activeAgentName, setSessionAgents, headerExtra, setDictating, dictating, templateActive, inspectSubmission, setSkillChoices, setThinkChoice }: {
+  activeAgentName, setSessionAgents, headerExtra, setDictating, dictating, templateActive, inspectSubmission, setThinkChoice }: {
   visible: boolean; knownForgotten: boolean; current: RuntimeSessionDetail | null; safeSessions: RuntimeSession[]; selected: string; control?: GatewayControlClient
   pending: boolean; historyLoading: boolean; attempt: UncertainTurn | undefined; chat: ChatContract; observation: ReturnType<typeof useRuntimeObservation>; focusedMessageId: string | null
   thinkingCancellation: ReturnType<typeof useThinkingCancellation>; draftController: DraftController; replyComposer: RefObject<HTMLTextAreaElement | null>
@@ -53,7 +52,7 @@ export function OpenChatView({ visible, knownForgotten, current, safeSessions, s
   forgottenIds: string[]; draft: string; recover: (name: RecoveryAction) => void; recoveryActions: Record<RecoveryAction, Action> | null; reviewed: boolean; setReviewed: Dispatch<SetStateAction<boolean>>
   safeTaskIntent: TaskDispatchIntent | null; workspace: GatewayRuntimeWorkspaceState; selectedValue: DraftValue; activeAgentId: string; activeAgentName: string
   setSessionAgents: Dispatch<SetStateAction<Record<string, string>>>; headerExtra?: ReactNode; setDictating: Dispatch<SetStateAction<boolean>>
-  dictating: boolean; templateActive: boolean; inspectSubmission: (saved: RuntimePendingSubmission) => Promise<void>; setSkillChoices: (id: string, skillIds: string[]) => void; setThinkChoice: (id: string, think: boolean) => void
+  dictating: boolean; templateActive: boolean; inspectSubmission: (saved: RuntimePendingSubmission) => Promise<void>; setThinkChoice: (id: string, think: boolean) => void
 }) {
   const phone = useIsMobile()
   const navigate = useNavigate()
@@ -93,7 +92,6 @@ export function OpenChatView({ visible, knownForgotten, current, safeSessions, s
         <ModePresetControl />{control && current?.status === 'open' && <GatewaySessionAgentControl compact key={`agent:${selected}`} client={control} sessionId={selected} activeAgentId={activeAgentId} activeAgentName={activeAgentName} disabled={pending || Boolean(attempt)} onSaved={agentId => setSessionAgents(current => ({ ...current, [selected]: agentId }))} />}</>} actions={<>
         <TemplatePicker draftKey={selected} client={control?.promptTemplates} disabled={sendPending || detailPending || !active || Boolean(attempt) || current?.status !== 'open'} />
         {control && <GatewayModelPicker key={`model:${selected}`} client={control} value={selectedValue.modelId ?? ''} disabled={sendPending || detailPending || !active || Boolean(attempt)} manualRequired={Boolean(harnessBySession?.[selected])} onChange={value => draftController.edit(selected, { modelId: value || null })} effort={current && current.status === 'open' ? { sessionId: current.id } : undefined} />}
-        <GatewaySkillPicker key={`skills:${selected}`} client={client} value={selectedValue.skillIds} disabled={sendPending || detailPending || !active || !!attempt || current?.status !== 'open'} harnessDisabled={Boolean(harnessBySession?.[selected])} onChange={ids => setSkillChoices(selected, ids)} />
         {control && current && current.status === 'open' && <ChatOutputControl key={`output:${current.id}`} control={control} sessionId={current.id} disabled={sendPending || detailPending || !active || Boolean(attempt)} onChanged={refreshChat} />}
         <ThinkControl companion={activeAgentId === 'companion'} checked={selectedValue.think} disabled={sendPending || detailPending || !active || !!attempt || current?.status !== 'open'} harnessDisabled={Boolean(harnessBySession?.[selected])} onChange={think => setThinkChoice(selected, think)} />
         <SearchControl />

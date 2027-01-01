@@ -6,10 +6,10 @@ import type { AgentConfiguration, GatewayControlClient } from '@/lib/gateway/con
 import type { SkillMetadata } from '@/lib/gateway/skills'
 import { skillLabel } from '@/lib/skill-label'
 
-const MAX_SKILLS = 3
+const MAX_SKILLS = 20
 
-/** Up to three skills this agent always carries, on top of the ones picked for a message. A skill never grants a tool. */
-export function AgentSkills({ client, value, onChange, disabled }: { client: GatewayControlClient; value: AgentConfiguration; onChange: (value: AgentConfiguration) => void; disabled: boolean }) {
+/** The skills this agent may open by itself when a task needs one (Pi's `conker.open_skill`). A skill never grants a tool. */
+export function AgentSkills({ client, value, onChange, disabled, companion = false }: { client: GatewayControlClient; value: AgentConfiguration; onChange: (value: AgentConfiguration) => void; disabled: boolean; companion?: boolean }) {
   const [skills, setSkills] = useState<SkillMetadata[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [round, setRound] = useState(0)
@@ -39,10 +39,17 @@ export function AgentSkills({ client, value, onChange, disabled }: { client: Gat
   const enabled = (skills ?? []).filter(skill => skill.enabled)
   // A chosen skill that was removed or turned off stays listed: Pi skips it at the next chat and names it, and the owner can drop it here.
   const gone = chosen.filter(id => skills && !enabled.some(skill => skill.id === id))
+  if (companion)
+    return (
+      <section className="space-y-2">
+        <h3 className="text-sm font-medium">Skills</h3>
+        <p className="text-xs leading-5 text-muted-foreground">Conker can use every skill that is on, and opens the one a task needs by itself. Turn one off under Agents, then Skills.</p>
+      </section>
+    )
   return (
     <fieldset className="space-y-2" disabled={disabled}>
       <legend className="text-sm font-medium">Skills</legend>
-      <p className="text-xs leading-5 text-muted-foreground">Up to {MAX_SKILLS} skills this agent always has in ordinary chats. A skill gives it know-how, never a tool or more access.</p>
+      <p className="text-xs leading-5 text-muted-foreground">Tick the skills this agent may use. It opens the one a task needs by itself. A skill gives it know-how, never a tool or more access.</p>
       {failed && !skills ? (
         <p role="alert" className="text-xs text-destructive-foreground">
           Skills didn’t load.{' '}
@@ -88,7 +95,7 @@ export function AgentSkills({ client, value, onChange, disabled }: { client: Gat
       )}
       {chosen.length >= MAX_SKILLS && (
         <p role="status" className="text-xs text-muted-foreground">
-          That is the most an agent can carry. Untick one to pick another.
+          That is the most an agent can have. Untick one to pick another.
         </p>
       )}
     </fieldset>

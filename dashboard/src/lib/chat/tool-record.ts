@@ -50,6 +50,11 @@ function ownTool(tool: string, result: Fields | null): (Pick<ToolRecordView, 'la
     if (result?.status === 'found' || result?.status === 'none') return { label: 'Searched memory', status: 'ok', summary: `${count} found` }
     return { label: 'Searched memory', status: 'failed', summary: 'Couldn’t search memory' }
   }
+  if (tool === 'conker.open_skill') {
+    const skill = text(result?.skill)
+    if (result?.status === 'opened' && skill) return { label: 'Opened a skill', status: 'ok', summary: cut(skill.replace(/-+/g, ' ').replace(/^./, first => first.toUpperCase())) }
+    return { label: 'Opened a skill', status: 'failed', summary: 'Not one it can open' }
+  }
   if (tool !== 'conker.run_agent') return null
   const name = text(result?.agentName),
     chat = text(result?.sessionId)
