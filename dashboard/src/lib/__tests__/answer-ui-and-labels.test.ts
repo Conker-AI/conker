@@ -11,7 +11,7 @@ import { memoryRetrievalSummary, plainStatus } from '@/components/gateway/plain-
 import { chatGPTConnectionRules, nativeClaudeConnectionRules } from '@/components/gateway/subscription-rules'
 import { saveNewChatEffort } from '@/components/gateway/new-chat-effort'
 import { failedRunReason, skippedRunLabel } from '@/lib/gateway/job-run-words'
-import { claudeModels, CLAUDE_PROVIDER_ID, NUMBERED, addClaudeModels, hasClaudePlan, missingClaudeModels, modelMenuLayout } from '@/lib/gateway/claude-models'
+import { claudeModels, CLAUDE_PROVIDER_ID, NUMBERED, addClaudeModel, answerListFull, hasClaudePlan, modelMenuLayout } from '@/lib/gateway/claude-models'
 import type { AutoSettings } from '@/lib/gateway/auto-settings'
 import type { SetupStatus, SetupStep } from '@/lib/gateway/control'
 import type { ChatGPTStatus } from '@/lib/gateway/chatgpt'
@@ -363,10 +363,10 @@ function catalogue(models: Row[], providers: { id: string; name: string; enabled
 const plan = { id: CLAUDE_PROVIDER_ID, name: 'Claude plan', enabled: true }
 
 describe('Claude model catalogue', () => {
-  it('names thirteen models with the first four numbered', () => {
-    expect(claudeModels).toHaveLength(13)
+  it('names fifteen models with the first four numbered', () => {
+    expect(claudeModels).toHaveLength(15)
     expect(NUMBERED).toBe(4)
-    expect(claudeModels[0]).toEqual({ name: 'Opus 5.5', route: 'claude-opus-5-5' })
+    expect(claudeModels[0]).toEqual({ name: 'Opus 5.6', route: 'claude-opus-5-6' })
   })
 
   it('needs an enabled Claude plan provider', () => {
@@ -375,54 +375,53 @@ describe('Claude model catalogue', () => {
     expect(hasClaudePlan(catalogue([], []))).toBe(false)
   })
 
-  it('lists Claude models that are missing, off or not allowed to answer', () => {
-    const models = [entry('a', CLAUDE_PROVIDER_ID, 'Opus', 'claude-opus-5-5'), entry('b', CLAUDE_PROVIDER_ID, 'Fable', 'claude-fable-5-2', false), entry('c', CLAUDE_PROVIDER_ID, 'Sonnet', 'claude-sonnet-5-5')]
-    const missing = missingClaudeModels(catalogue(models, [plan], ['a'])).map(model => model.route)
-    expect(missing).not.toContain('claude-opus-5-5')
-    expect(missing).toContain('claude-fable-5-2')
-    expect(missing).toContain('claude-sonnet-5-5')
-    expect(missing).toContain('claude-haiku-5-5')
-    expect(missing).toHaveLength(12)
-  })
-
-  it('adds every Claude model, switches existing ones on and allows them to answer', () => {
-    const models = [entry('openai', 'openai', 'GPT', 'gpt'), entry('mine', CLAUDE_PROVIDER_ID, 'Mine', 'claude-opus-5-5', false), entry('claude-fable-5-2', 'openai', 'Taken id', 'other')]
+  it('adds only the chosen Claude model, so Auto gains no other', () => {
+    const models = [entry('openai', 'openai', 'GPT', 'gpt'), entry('claude-fable-5-2', 'openai', 'Taken id', 'other')]
     const config = catalogue(models, [plan], ['openai'])
-    const next = addClaudeModels(config)
-    expect(next.models.find(model => model.id === 'mine')?.enabled).toBe(true)
-    expect(next.models.find(model => model.id === 'openai')).toBe(config.models[0])
-    const fable = next.models.find(model => model.route === 'claude-fable-5-2' && model.providerId === CLAUDE_PROVIDER_ID)
-    expect(fable).toEqual({ id: 'claude-fable-5-2-2', providerId: CLAUDE_PROVIDER_ID, name: 'Fable 5.2', route: 'claude-fable-5-2', enabled: true, routingDescription: '' })
-    expect(next.models).toHaveLength(3 + 12)
-    expect(next.roleSettings.roles.answer.eligibleModelIds.slice(0, 2)).toEqual(['openai', 'mine'])
-    expect(next.roleSettings.roles.answer.eligibleModelIds).toHaveLength(14)
-    expect(config.models).toHaveLength(3)
-    expect(missingClaudeModels(next)).toEqual([])
-    expect(addClaudeModels(next).models).toHaveLength(next.models.length)
+    const { configuration: next, id } = addClaudeModel(config, 'claude-fable-5-2')
+    expect(id).toBe('claude-fable-5-2-2')
+    expect(next.models.find(model => model.id === id)).toEqual({ id, providerId: CLAUDE_PROVIDER_ID, name: 'Fable 5.2', route: 'claude-fable-5-2', enabled: true, routingDescription: '' })
+    expect(next.models).toHaveLength(3)
+    expect(next.roleSettings.roles.answer.eligibleModelIds).toEqual(['openai', id])
+    expect(next.roleSettings.roles.answer.modelId).toBeNull()
+    expect(config.models).toHaveLength(2)
+    expect(() => addClaudeModel(config, 'gpt')).toThrow('Not a Claude model')
   })
 
-  it('lays out the menu with number keys for the four current Claude models', () => {
-    const models = [
-      entry('gpt', 'openai', 'Sonnet 5.5', 'gpt'),
-      entry('s', CLAUDE_PROVIDER_ID, 'raw', 'claude-sonnet-5-5'),
-      entry('h45', CLAUDE_PROVIDER_ID, 'raw2', 'claude-haiku-4-5'),
-      entry('o46', CLAUDE_PROVIDER_ID, 'raw3', 'claude-opus-4-6'),
-      entry('zz', 'openai', 'Zed', 'zed'),
-    ]
-    const config = catalogue(models, [plan, { id: 'openai', name: 'OpenAI', enabled: true }])
-    const layout = modelMenuLayout(config, models)
+  it('switches on only the chosen one of the entries the owner switched off or took out of answers', () => {
+    const models = [entry('opus', CLAUDE_PROVIDER_ID, 'Opus', 'claude-opus-5-5', false), entry('haiku', CLAUDE_PROVIDER_ID, 'Haiku', 'claude-haiku-5-5', false), entry('sonnet', CLAUDE_PROVIDER_ID, 'Sonnet', 'claude-sonnet-5-5')]
+    const { configuration: next, id } = addClaudeModel(catalogue(models, [plan], []), 'claude-opus-5-5')
+    expect(id).toBe('opus')
+    expect(next.models.slice(0, 3).map(model => model.enabled)).toEqual([true, false, true])
+    expect(next.roleSettings.roles.answer.eligibleModelIds).toContain('opus')
+    expect(next.roleSettings.roles.answer.eligibleModelIds).not.toContain('haiku')
+    expect(next.roleSettings.roles.answer.eligibleModelIds).not.toContain('sonnet')
+  })
+
+  it('knows when Auto with the local router can take no more answering models', () => {
+    const full = (count: number, answerMode: string, router: string) => {
+      const ids = Array.from({ length: count }, (_, index) => `m${index}`)
+      const config = catalogue([...ids.map(id => entry(id, 'openai', id, id)), entry('laya', 'decisions', 'Laya', 'model-routing')], [plan], ids)
+      const { answer } = config.roleSettings.roles
+      return answerListFull({ ...config, roleSettings: { ...config.roleSettings, answerMode, roles: { answer, routing: { ...answer, modelId: router, fallbackModelIds: [] } } } } as never)
+    }
+    expect(full(8, 'router', 'laya')).toBe(true)
+    expect(full(7, 'router', 'laya')).toBe(false)
+    expect(full(8, 'manual', 'laya')).toBe(false)
+    expect(full(8, 'router', 'm0')).toBe(false)
+  })
+
+  it('offers every Claude model, in the list or not, and keeps the other models after them', () => {
+    const models = [entry('gpt', 'openai', 'Sonnet 5.6', 'gpt'), entry('s', CLAUDE_PROVIDER_ID, 'raw', 'claude-sonnet-5-6'), entry('h45', CLAUDE_PROVIDER_ID, 'raw2', 'claude-haiku-4-5'), entry('zz', 'openai', 'Zed', 'zed')]
+    const layout = modelMenuLayout(catalogue(models, [plan, { id: 'openai', name: 'OpenAI', enabled: true }]), models)
     expect(layout.top).toEqual([
-      { id: null, name: 'Opus 5.5', number: 1, providerName: 'Claude plan' },
-      { id: null, name: 'Fable 5.2', number: 2, providerName: 'Claude plan' },
-      { id: 's', name: 'Sonnet 5.5 · Claude plan', number: 3, providerName: 'Claude plan' },
-      { id: null, name: 'Haiku 5.5', number: 4, providerName: 'Claude plan' },
+      { id: null, route: 'claude-opus-5-6', name: 'Opus 5.6', number: 1, providerName: 'Claude plan' },
+      { id: null, route: 'claude-fable-5-2', name: 'Fable 5.2', number: 2, providerName: 'Claude plan' },
+      { id: 's', name: 'Sonnet 5.6 · Claude plan', number: 3, providerName: 'Claude plan' },
+      { id: null, route: 'claude-haiku-5-5', name: 'Haiku 5.5', number: 4, providerName: 'Claude plan' },
     ])
-    expect(layout.more.map(row => [row.id, row.name])).toEqual([
-      ['h45', 'Haiku 4.5'],
-      ['o46', 'Opus 4.6'],
-      ['gpt', 'Sonnet 5.5 · OpenAI'],
-      ['zz', 'Zed'],
-    ])
+    expect(layout.more.map(row => row.name)).toEqual([...claudeModels.slice(NUMBERED).map(model => model.name), 'Sonnet 5.6 · OpenAI', 'Zed'])
+    expect(layout.more.find(row => row.name === 'Haiku 4.5')?.id).toBe('h45')
   })
 
   it('without a Claude plan, numbers the first four models the owner has', () => {
