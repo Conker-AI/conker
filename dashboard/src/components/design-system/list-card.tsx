@@ -99,7 +99,7 @@ export function ListCard({
           <CollectionEmpty title={emptyTitle} description={emptyDescription} icon={icon} action={emptyAction} onClear={query?.trim() && onQueryChange ? () => onQueryChange('') : undefined} />
         )}
       </div>
-      {footer && <div className="flex empty:hidden flex-wrap items-center gap-3 border-t px-4 py-2.5">{footer}</div>}
+      {footer && <div className="flex flex-wrap items-center gap-3 border-t px-4 py-2.5 empty:border-0 empty:py-1">{footer}</div>}
     </Card>
   )
 }
