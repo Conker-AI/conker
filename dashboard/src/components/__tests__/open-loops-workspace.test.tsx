@@ -291,4 +291,35 @@ describe('adding a promise', () => {
     open()
     expect((await screen.findByRole('alert')).textContent).toContain('Your chats didn’t load')
   })
+
+  it('closes on Escape, but stays open while a promise is being saved', async () => {
+    let finish: (value: OpenLoop) => void = () => undefined
+    const add = vi.fn().mockReturnValue(new Promise<OpenLoop>(done => (finish = done)))
+    show(vi.fn().mockResolvedValue(page([])), { add })
+    open()
+    await screen.findByText('Taxes')
+    const form = () => screen.getByLabelText('What was promised?').closest('form') as HTMLFormElement
+    fireEvent.submit(form())
+    expect(add).not.toHaveBeenCalled()
+    fireEvent.keyDown(form(), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByLabelText('What was promised?')).toBeNull())
+    open()
+    await screen.findByText('Taxes')
+    write('Call Maya')
+    fireEvent.click(submit())
+    expect(screen.getByRole('button', { name: 'Adding…' })).not.toBeNull()
+    fireEvent.keyDown(form(), { key: 'Escape' })
+    expect(screen.queryByLabelText('What was promised?')).not.toBeNull()
+    await act(async () => finish(loop()))
+    expect(screen.queryByLabelText('What was promised?')).toBeNull()
+  })
+
+  it('says nothing when the form was closed before the chats arrived', async () => {
+    let fail: (error: unknown) => void = () => undefined
+    show(vi.fn().mockResolvedValue(page([])), {}, () => new Promise((_, reject) => (fail = reject)))
+    open()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await act(async () => fail(new GatewayError('aborted')))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
 })
