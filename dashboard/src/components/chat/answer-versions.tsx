@@ -1,3 +1,4 @@
+import { gatewayConversationLink } from '@/components/gateway/navigation'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, GitBranch, RefreshCw, Scale } from 'lucide-react'
@@ -88,7 +89,7 @@ export function AnswerVersions({ message, tools }: { message: ChatMessage; tools
     run(async () => {
       const basis = await tools.answers.forkBasis(message.sessionId)
       const { sessionId } = await tools.answers.fork(message.sessionId, message.id, basis)
-      navigate(`/chat/${sessionId}`)
+      navigate(gatewayConversationLink(sessionId))
       return false
     })
 

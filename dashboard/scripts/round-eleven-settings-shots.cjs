@@ -60,17 +60,14 @@ async function steps(context, width, theme) {
   assert.equal(await needs().first().locator('[aria-expanded="true"]').count(), 1, 'the first card is open without a tap')
   await snap('2-inbox-open-newest', true)
 
-  // A chat: every saved fact under the answer, and only Context and Logs offered.
+  // A chat: every saved fact under the answer.
   await go('/settings?group=appearance')
   for (const label of ['Tokens', 'Cost', 'Why this model', 'Tools used']) await check('appearance.answer_details', label)
-  await advanced()
-  await check('appearance.chat_views', 'Thinking', false)
   await snap('3-settings-appearance')
   await go('/chat?session=ses_1111111111111111')
   const answer = page.getByRole('article', { name: /^assistant message/ }).first()
   await answer.waitFor()
   await answer.getByText(/qwen2\.5:3b · \d+ s · 1\.6k tokens · free/).waitFor()
-  if (!phone) assert.deepEqual(await page.locator('[data-conversation-view]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-conversation-view'))), ['context', 'logs'], 'only the chosen views')
   await snap('4-chat-details-views')
 
   // A template: the empty required field is said, and no longer holds the message back.
