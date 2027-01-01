@@ -73,7 +73,7 @@ async function main() {
     const bound = fs.readFileSync(path.join(root, 'src/lib/api/pi-wire.check.ts'), 'utf8').match(/^ {2}(\w+): true satisfies/gm).map(line => line.trim().split(':')[0])
     // Writes that start or speak in a live call: listed so a new binding cannot be skipped silently.
     // Team-run bodies are what the browser sends; check-gateway-team-runs.cjs sends them.
-    const unread = new Set(['call', 'callAudio', 'teamRunStep', 'teamRunFinish'])
+    const unread = new Set(['call', 'callAudio', 'teamRunStart', 'teamRunStep', 'teamRunFinish'])
     for (const name of bound) assert.ok(name in reads || unread.has(name), `${name} is bound to Pi in pi-wire.check.ts; read it here or list it as unread`)
     const failures = []
     for (const [name, read] of Object.entries(reads)) {

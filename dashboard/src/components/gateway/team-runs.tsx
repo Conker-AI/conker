@@ -21,21 +21,23 @@ const message = (cause: unknown) => cause instanceof TeamRunError ? cause.messag
 
 type Known = { id: string; run: GatewayTeamRun | null }
 
-/** The runs opened in this browser, and a box for a run id from `conker team run`: Pi has no list of runs to read. */
-export function TeamRunsSection({ control, onOpen }: { control: GatewayControlClient; onOpen: (id: string) => void }) {
+/** The runs started or opened in this browser, and a folded box for a run id from `conker team run`: Pi has no list of runs to read. */
+export function TeamRunsSection({ control, shownRun, onOpen }: { control: GatewayControlClient; shownRun: string | null; onOpen: (id: string) => void }) {
   const [known, setKnown] = useState<Known[]>(() => readOpenedTeamRuns().map(item => ({ id: item.id, run: null })))
   const [value, setValue] = useState(''), [problem, setProblem] = useState<string | null>(null)
   useEffect(() => {
+    // Read again whenever a run is opened or closed: it may be new here, or further on.
+    if (shownRun) return
     const controller = new AbortController()
     for (const item of readOpenedTeamRuns()) {
-      control.teamRuns.get(item.id, controller.signal).then(run => { if (!controller.signal.aborted) setKnown(current => current.map(row => row.id === run.id ? { ...row, run } : row)) })
+      control.teamRuns.get(item.id, controller.signal).then(run => { if (!controller.signal.aborted) setKnown(current => readOpenedTeamRuns().map(({ id }) => id === run.id ? { id, run } : current.find(row => row.id === id) ?? { id, run: null })) })
         .catch(cause => {
           if (controller.signal.aborted || gatewayError(cause).status !== 404) return
           forgetTeamRun(item.id); setKnown(current => current.filter(row => row.id !== item.id))
         })
     }
     return () => controller.abort()
-  }, [control])
+  }, [control, shownRun])
   const open = (event: FormEvent) => {
     event.preventDefault()
     const id = value.trim()
@@ -44,13 +46,15 @@ export function TeamRunsSection({ control, onOpen }: { control: GatewayControlCl
   }
   return <section className="space-y-4" aria-labelledby="team-runs-heading">
     <div><h2 id="team-runs-heading" className="text-sm font-semibold">Team runs</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Conker keeps no list of runs, so open one by its id. Start a run from your computer with <code className="text-xs">conker team run</code>; it prints the id. Runs you open here are remembered in this browser.</p></div>
-    <form onSubmit={open} className="flex flex-col gap-2 sm:flex-row sm:items-end"><div className="min-w-0 flex-1 space-y-2"><Label htmlFor="team-run-id">Run id</Label><Input id="team-run-id" value={value} placeholder="teamrun_…" autoComplete="off" spellCheck={false} aria-invalid={problem ? true : undefined} onChange={event => { setValue(event.target.value); setProblem(null) }} /></div><Button type="submit" variant="outline" disabled={!value.trim()}>Open run</Button></form>
-    {problem && <p role="alert" className="text-sm text-destructive-foreground">{problem}</p>}
+      <p className="mt-1 text-sm text-muted-foreground">{known.length ? 'The runs you started or opened in this browser.' : 'Open a team and give it a task. Its run then shows here, in this browser.'}</p></div>
     {known.length > 0 && <ul className="divide-y border-y">{known.map(item => <li key={item.id}><button type="button" onClick={() => onOpen(item.id)} className="flex min-h-12 w-full items-center gap-3 py-3 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
       <Workflow aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1"><span className="block truncate font-medium">{item.run?.snapshot.definition.name ?? 'Team run'}</span><span className="block truncate text-xs text-muted-foreground">{item.run ? `${item.run.steps.length === 1 ? '1 role has' : `${item.run.steps.length} roles have`} run` : 'Loading…'}</span></span>
       {item.run && <Badge variant={stateVariant(item.run.state)}>{RUN_STATE_WORDS[item.run.state]}</Badge>}<ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /></button></li>)}</ul>}
+    <details className="text-sm"><summary className="w-fit cursor-pointer py-1 text-muted-foreground">Open a run by its id</summary><div className="mt-3 space-y-3">
+    <form onSubmit={open} className="flex flex-col gap-2 sm:flex-row sm:items-end"><div className="min-w-0 flex-1 space-y-2"><Label htmlFor="team-run-id">Run id</Label><Input id="team-run-id" value={value} placeholder="teamrun_…" autoComplete="off" spellCheck={false} aria-invalid={problem ? true : undefined} onChange={event => { setValue(event.target.value); setProblem(null) }} /></div><Button type="submit" variant="outline" disabled={!value.trim()}>Open run</Button></form>
+    {problem && <p role="alert" className="text-sm text-destructive-foreground">{problem}</p>}
+    </div></details>
   </section>
 }
 

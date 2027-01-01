@@ -222,7 +222,7 @@ async function main() {
       'First-run onboarding must not be coupled to assembled Linux release promotion')
     assert.doesNotMatch(progress, /Your companion is available now/,
       'Incomplete setup must not compete with a duplicate companion promotion')
-    assert.match(progress, /First conversation[\s\S]*Working boundaries[\s\S]*Recovery and proof/,
+    assert.match(progress, /First conversation[\s\S]*What it may do[\s\S]*Backup and final test/,
       'Setup must group the verification ledger into an understandable path')
     assert.match(progress, /This is the last verified result/,
       'A failed refresh must distinguish retained evidence from a current result')

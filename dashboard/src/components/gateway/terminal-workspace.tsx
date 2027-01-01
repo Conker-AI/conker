@@ -97,7 +97,7 @@ export function GatewayTerminalWorkspace({ client }: { client: GatewayTerminalCl
     terminal.loadAddon(fit)
     terminal.open(host)
     terminal.writeln('\x1b[1mConker owner terminal\x1b[0m')
-    terminal.writeln('\x1b[2mShort-lived owner access; not written to Conker history.\x1b[0m\r\n')
+    terminal.writeln('\x1b[2mWhat you type here is not saved in Conker.\x1b[0m\r\n')
     terminalRef.current = terminal
     fitRef.current = fit
     setReady(true)
@@ -328,9 +328,7 @@ export function GatewayTerminalWorkspace({ client }: { client: GatewayTerminalCl
       <section className="terminal-surface flex min-h-[20rem] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-card text-card-foreground" aria-label="Owner terminal">
         <div className="flex min-h-10 shrink-0 items-center gap-2 border-b px-3 text-xs text-muted-foreground">
           <ShieldCheck className="size-4" aria-hidden="true" />
-          <span>Owner command access</span>
-          <span aria-hidden="true">·</span>
-          <span>One browser lease</span>
+          <span>Only you can use this, in one browser window at a time</span>
           {exitCode !== null && <span className="ml-auto tabular-nums">Exit {exitCode}</span>}
           {(phase === 'checking' || phase === 'starting' || phase === 'closing') && <LoaderCircle className="ml-auto size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
         </div>

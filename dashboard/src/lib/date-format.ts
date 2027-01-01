@@ -12,8 +12,9 @@ type When = Date | number | string
 
 /** Both left at "Follow this device". */
 export const DEVICE_DATE_FORMAT: DateFormatChoice = { time: 'device', date: 'device' }
-/** What `toLocaleString()`, `toLocaleDateString()` and `toLocaleTimeString()` show when given no fields. */
-const DATE_TIME: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }
+/** A date with its time when a screen names no fields: the month in words, and no seconds. */
+const DATE_TIME: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }
+/** What `toLocaleDateString()` and `toLocaleTimeString()` show when given no fields. */
 const DATE_ONLY: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'numeric', day: 'numeric' }
 const TIME_ONLY: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: 'numeric', second: 'numeric' }
 /** English word order for each pick; the screens around the dates are in English too. */
@@ -71,7 +72,7 @@ function yearFirst(date: Date, options: Intl.DateTimeFormatOptions, cycle: Intl.
 
 /**
  * A time and/or date in the owner's format. `options` names the fields to show, as for
- * `Intl.DateTimeFormat`; left out, it shows what `toLocaleString()` shows.
+ * `Intl.DateTimeFormat`; left out, it shows the date with the month in words and the time to the minute.
  */
 export function formatDateTime(value: When, options: Intl.DateTimeFormatOptions = DATE_TIME, choice: DateFormatChoice = dateFormatChoice()): string {
   const date = value instanceof Date ? value : new Date(value)

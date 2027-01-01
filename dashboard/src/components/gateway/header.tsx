@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { SquarePen } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { AppbarBreadcrumbs, AppbarSections } from '@/components/appbar-navigation'
 import { WorkspaceAction, WorkspaceAppbar } from '@/components/design-system/workspace-chrome'
@@ -19,10 +19,10 @@ export function GatewayHeader({ children, toolbar, context, sections }: { childr
   const sectionsInSidebar = page.route === 'system' && (isMobile || state !== 'collapsed')
   const PageIcon = placeIcons[page.destination?.id ?? (page.route === 'chat' ? 'chats' : 'today')]
   return <><WorkspaceAppbar context={context ?? <div className="flex min-w-0 flex-1 items-center gap-2">
-    {PageIcon && <span aria-hidden="true" data-slot="page-icon" className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-accent text-sidebar-accent-foreground [&_svg]:size-4"><PageIcon /></span>}
+    {PageIcon && <span aria-hidden="true" data-slot="page-icon" className="inline-flex max-[359px]:hidden size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-accent text-sidebar-accent-foreground [&_svg]:size-4"><PageIcon /></span>}
     <AppbarBreadcrumbs crumbs={[{ title: page.title, to: location.pathname }]} />
   </div>}
     search={<UniversalSearchTrigger />}
-    actions={<>{children}{isMobile && page.route !== 'chat' && <WorkspaceAction iconOnly data-ask-conker aria-label="Ask Conker" title="Ask Conker" onClick={() => navigate('/chat')}><Plus /></WorkspaceAction>}</>}
+    actions={<>{children}{isMobile && page.route !== 'chat' && <WorkspaceAction iconOnly data-ask-conker aria-label="Ask Conker" title="Ask Conker" onClick={() => navigate('/chat')}><SquarePen /></WorkspaceAction>}</>}
     toolbar={toolbar} sections={<>{sections}{!sectionsInSidebar && <AppbarSections activeSection={page.activeSection} sections={page.sections} />}</>} /></>
 }
