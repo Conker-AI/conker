@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { SquarePen } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { AppbarBreadcrumbs, AppbarSections } from '@/components/appbar-navigation'
 import { WorkspaceAction, WorkspaceAppbar } from '@/components/design-system/workspace-chrome'
@@ -28,6 +28,6 @@ export function GatewayHeader({ children, toolbar, context, sections }: { childr
     search={<UniversalSearchTrigger />}
     actions={<>{children}{shell?.showViews && !isMobile && <div className="conker-shell-actions">
       <ConversationViewStrip open={shell.view} views={shell.views} onToggle={shell.toggleView} />
-    </div>}{isMobile && page.route !== 'chat' && <WorkspaceAction iconOnly data-ask-conker aria-label="Ask Conker" title="Ask Conker" onClick={() => navigate('/chat')}><Plus /></WorkspaceAction>}</>}
+    </div>}{isMobile && page.route !== 'chat' && <WorkspaceAction iconOnly data-ask-conker aria-label="Ask Conker" title="Ask Conker" onClick={() => navigate('/chat')}><SquarePen /></WorkspaceAction>}</>}
     toolbar={toolbar} sections={<>{sections}{!sectionsInSidebar && <AppbarSections activeSection={page.activeSection} sections={page.sections} />}</>} />{shell?.panel}</>
 }

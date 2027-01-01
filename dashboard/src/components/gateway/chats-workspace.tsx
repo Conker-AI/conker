@@ -151,7 +151,7 @@ export function GatewayChatsWorkspace({
               : null
   const snapshot = directory.pending === 'refresh' ? 'Showing previously loaded chats while refreshing.' : null
   const emptyContent = !directory.loaded ? error ? <InlineError error={null} title="Chats didn’t load" description={error} onRetry={() => directory.refresh()} /> : <ListSkeleton rows={5} label="Loading chats…" /> : undefined
-  const olderNote = directory.error === 'older' || directory.error === 'cursor' ? error : !directory.nextCursor && !directory.error ? 'You’ve reached the end of these results.' : null
+  const olderNote = directory.error === 'older' || directory.error === 'cursor' ? error : null
   return (
     <GatewayPageFrame>
       <div className="flex w-full min-w-0 flex-col gap-4">
@@ -288,21 +288,23 @@ export function GatewayChatsWorkspace({
                     Empty trash
                   </Button>
                 ) : null}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="aria-disabled:opacity-50"
-                  aria-disabled={busy || (!directory.nextCursor && directory.error !== 'cursor')}
-                  aria-busy={directory.pending === 'older'}
-                  onClick={() => {
-                    if (!busy) {
-                      if (directory.error === 'cursor') void directory.refresh()
-                      else if (directory.nextCursor) void directory.older()
-                    }
-                  }}
-                >
-                  {directory.pending === 'older' ? 'Loading…' : directory.error === 'cursor' ? 'Refresh chats' : directory.nextCursor ? 'Load older' : 'No more chats to load'}
-                </Button>
+                {(directory.nextCursor || directory.error === 'cursor' || directory.pending === 'older') && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="aria-disabled:opacity-50"
+                    aria-disabled={busy || (!directory.nextCursor && directory.error !== 'cursor')}
+                    aria-busy={directory.pending === 'older'}
+                    onClick={() => {
+                      if (!busy) {
+                        if (directory.error === 'cursor') void directory.refresh()
+                        else if (directory.nextCursor) void directory.older()
+                      }
+                    }}
+                  >
+                    {directory.pending === 'older' ? 'Loading…' : directory.error === 'cursor' ? 'Refresh chats' : 'Load older'}
+                  </Button>
+                )}
                 {olderNote && (
                   <p role="status" className="text-xs text-muted-foreground">
                     {olderNote}
@@ -329,7 +331,7 @@ export function GatewayChatsWorkspace({
         </ListCard>
         {deleteForever.dialog}
         {imports && <ImportedChatsLine client={imports} />}
-        <p className="text-xs text-muted-foreground">{snapshot}</p>
+        {snapshot && <p className="text-xs text-muted-foreground">{snapshot}</p>}
       </div>
     </GatewayPageFrame>
   )

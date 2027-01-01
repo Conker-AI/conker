@@ -159,19 +159,21 @@ function ImportedChatList({ client }: { client: GatewayImportsClient }) {
             footer={
               current.rows.length > 0 && (
                 <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={loadingMore || current.next === null}
-                    onClick={async () => {
-                      if (current.next === null) return
-                      setLoadingMore(true)
-                      await fetchPage(filter, current.next)
-                      setLoadingMore(false)
-                    }}
-                  >
-                    {loadingMore ? 'Loading…' : current.next === null ? 'No more chats to load' : 'Load more'}
-                  </Button>
+                  {current.next !== null && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={loadingMore}
+                      onClick={async () => {
+                        if (current.next === null) return
+                        setLoadingMore(true)
+                        await fetchPage(filter, current.next)
+                        setLoadingMore(false)
+                      }}
+                    >
+                      {loadingMore ? 'Loading…' : 'Load more'}
+                    </Button>
+                  )}
                   <span className="text-xs text-muted-foreground">{error ? importRefusalMessage(error) : `${current.rows.length.toLocaleString()} of ${current.total.toLocaleString()} loaded`}</span>
                 </>
               )

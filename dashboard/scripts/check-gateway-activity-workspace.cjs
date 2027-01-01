@@ -30,7 +30,7 @@ assert.equal(activityListReadStatus({ key: 'tasks/source-a', status: 'failed' },
 assert.equal(activityListReadStatus({ key: 'tasks/source-a', status: 'failed' }, 'runs/source-a'), 'loading', 'Old errors cannot replace the new tab read state')
 const activitySource = fs.readFileSync(path.join(root, 'src/components/gateway/activity-workspace.tsx'), 'utf8')
 assert.match(activitySource, /listStatus === 'ready' && <>/, 'Tables and counts render only for their successfully loaded source')
-assert.match(activitySource, /listStatus === 'failed'.*Retry read/, 'Failed reads have an explicit non-mutating recovery')
+assert.match(activitySource, /listStatus === 'failed'.*Try again/, 'Failed reads have an explicit non-mutating recovery')
 
 const task = { id: 'task_a', sessionId: 'session_a', agentId: 'companion', outcome: 'Private outcome', criteria: [{ id: 'criterion_a', text: 'Private criterion' }], parentTaskId: null, runIds: ['turn_a'], status: 'planned', statusSource: 'owner', provenance: 'recorded', revision: 3, createdAt: '2026-09-20T00:00:00Z', updatedAt: '2026-09-20T00:00:00Z', archivedAt: null, statusNote: 'Private review', completedCriterionIds: [], contentStatus: 'available', changes: [], changesTruncated: false }
 const draft = draftFromTask(task)

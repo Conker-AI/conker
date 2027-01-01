@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ChevronRight, Plus, RefreshCw, Server } from 'lucide-react'
+import { ChevronRight, SquarePen, RefreshCw, Server } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -76,8 +76,8 @@ export function GatewaySidebar({ conversationState, badge }: { conversationState
         <SidebarTrigger className="text-muted-foreground group-data-[collapsible=icon]:hidden" aria-label="Collapse the sidebar" title="Collapse the sidebar" />
       </div>
       <div className="flex gap-2 group-data-[collapsible=icon]:flex-col">
-        <Button className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden" onClick={newChat}><Plus />Ask Conker</Button>
-        <Tooltip><TooltipTrigger render={<Button size="icon" className="hidden group-data-[collapsible=icon]:inline-flex" aria-label="Ask Conker" onClick={newChat} />}><Plus /></TooltipTrigger><TooltipPopup side="right">Ask Conker</TooltipPopup></Tooltip>
+        <Button className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden" onClick={newChat}><SquarePen />Ask Conker</Button>
+        <Tooltip><TooltipTrigger render={<Button size="icon" className="hidden group-data-[collapsible=icon]:inline-flex" aria-label="Ask Conker" onClick={newChat} />}><SquarePen /></TooltipTrigger><TooltipPopup side="right">Ask Conker</TooltipPopup></Tooltip>
         <Suspense fallback={<Button variant="outline" size="icon" aria-label="Refresh everything" disabled><RefreshCw aria-hidden="true" /></Button>}><RefreshButton /></Suspense>
         <ModeToggle variant="outline" />
       </div>
