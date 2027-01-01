@@ -214,10 +214,10 @@ routes.POST.unshift(/^\/api\/control\/pi\/system\/files\/listings$/, /^\/api\/co
 // Browser call audio is one bounded transient WAV turn; capture and playback remain client-owned.
 routes.GET.unshift(/^\/api\/control\/pi\/calls\/browser\/(?:capabilities|active\/[A-Za-z0-9_-]{1,200}|call_[a-f0-9]{32})$/)
 routes.POST.unshift(/^\/api\/control\/pi\/calls\/browser$/, /^\/api\/control\/pi\/calls\/browser\/call_[a-f0-9]{32}\/(?:update|interrupt|end|turns|audio)$/)
-// Team configuration is durable and revisioned; preparing a team and starting a run remain outside the browser.
+// Team configuration is durable and revisioned; preparing a team from the collaboration routes stays outside the browser.
 routes.GET.unshift(/^\/api\/control\/pi\/collaboration\/teams(?:\/team_[0-9a-f]{32}(?:\/versions(?:\/[1-9][0-9]{0,9})?)?)?$/)
 routes.POST.unshift(/^\/api\/control\/pi\/collaboration\/teams$/, /^\/api\/control\/pi\/collaboration\/teams\/team_[0-9a-f]{32}\/(?:update|archive|restore)$/)
-// Team runs: read one by its id (Pi has no list), run the next role, check a held one, end it. Starting a run stays on the CLI.
+// Team runs: start one from a saved team (never from an unsaved one), read one by its id (Pi has no list), run the next role, check a held one, end it.
 const teamRunRoute = /^\/api\/control\/pi\/team-runs\/(?:from-team\/team_[0-9a-f]{32}|teamrun_[0-9a-f]{32}(?:\/(?:steps|reconcile|finish))?)$/
 routes.GET.unshift(/^\/api\/control\/pi\/team-runs\/teamrun_[0-9a-f]{32}$/)
 routes.POST.unshift(/^\/api\/control\/pi\/team-runs\/(?:from-team\/team_[0-9a-f]{32}|teamrun_[0-9a-f]{32}\/(?:steps|reconcile|finish))$/)
