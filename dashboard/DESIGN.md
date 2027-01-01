@@ -70,7 +70,7 @@ the list (Tools, Skills, MCP tools, Server services and backups, native and Code
 tables (Activity) open it in the page flow above the table. The heading takes focus, Escape, the
 close button or choosing the item again closes it, and focus returns to the item. `InlineDetails`
 takes `open` / `onOpenChange`. Dialogs remain for focused creation and confirmation
-(TaskDialogContent, ConfirmationDialog). The chat's views (Context, Thinking, Logs) open the same way, directly under the chat bar, on every
+(TaskDialogContent, ConfirmationDialog). A chat's Details (in its "..." menu) open the same way, directly under the chat bar, on every
 screen size.
 On a phone the page's main action (`keepVisible`, e.g. New task) stays in the top bar and replaces the
 generic Ask Conker button; every other page action sits in the "…" menu, so the bar keeps one line.
@@ -132,8 +132,8 @@ as last checked. Failed reads, changed login identity, authentication changes an
 teardown clear private sign-in content. Busy controls retain keyboard focus without
 accepting duplicate operations. Subscription status does not prove inference readiness.
 
-The chat's views (Context, Thinking, Logs) open on request in `InlineDetails` under the chat bar,
-on every screen size. Their source reads run only while a view is open.
+A chat has one Context button (its editor, a dialog) and Details in the "..." menu, which open in
+`InlineDetails` under the chat bar on every screen size. Usage is read only while Details are open.
 
 The chat workspace and Chats share one recent chat list in the
 authenticated workspace. A visible, online workspace checks it
@@ -220,8 +220,8 @@ Chat code loads in its own module while the workspace remains mounted across
 navigation, retaining streams and recovery state. The production entry-size
 guard remains unchanged.
 
-Calls & usage is a shared, initially closed disclosure in chat Details,
-the chat's Logs view and recorded run details. Its component and authenticated
+Calls & usage is a shared, initially closed disclosure in chat Details
+and recorded run details. Its component and authenticated
 read load only while opened on a visible surface. Closing, changing routes or
 forgetting the source cancels the read; authenticated session changes reject
 old responses. Usage is never retained in browser storage.

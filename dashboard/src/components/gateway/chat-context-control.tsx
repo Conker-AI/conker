@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogTrigger } from '@/components/ui/dialog'
 import { OverlayBody, TaskDialogContent } from '@/components/design-system'
 import type { GatewayControlClient } from '@/lib/gateway/control'
+import type { RuntimeTurn } from '@/lib/gateway/runtime'
+import { ContextMemoryLine } from './context-memory-line'
 import { ContextSettingsPanel } from './context-settings-panel'
 import { ContextSummaryPanel } from './context-summary-panel'
 
@@ -12,6 +14,7 @@ export function ChatContextControl({
   control,
   sessionId,
   lastMessageId,
+  turns,
   disabled,
   onChanged,
   open,
@@ -20,6 +23,7 @@ export function ChatContextControl({
   control: GatewayControlClient
   sessionId: string
   lastMessageId: string | null
+  turns: readonly RuntimeTurn[]
   disabled: boolean
   onChanged: () => void
   open?: boolean
@@ -34,6 +38,7 @@ export function ChatContextControl({
       )}
       <TaskDialogContent title="Context" description="What the AI keeps in mind in this chat." size="wide">
         <OverlayBody className="space-y-8">
+          <ContextMemoryLine turns={turns} />
           <ContextSettingsPanel client={control.chatContext} sessionId={sessionId} disabled={disabled} onChanged={onChanged} />
           <ContextSummaryPanel client={control.chatSummary} sessionId={sessionId} lastMessageId={lastMessageId} disabled={disabled} onChanged={onChanged} />
         </OverlayBody>
