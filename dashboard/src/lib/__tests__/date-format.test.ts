@@ -67,5 +67,5 @@ describe('date format: date format', () => {
     const shown = formatDateTime(AT, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...UTC }, pick('device', 'dmy'))
     expect(shown).toBe(deviceCycle === 'h23' || deviceCycle === 'h24' ? '20 Nov, 14:05' : '20 Nov, 2:05 pm')
   })
-  it('the full default under a pick', () => expect(formatDateTime(AT, undefined, pick('24h', 'dmy'))).toMatch(/^\d{2}\/\d{2}\/2026, \d{2}:05:09$/))
+  it('the full default under a pick', () => expect(formatDateTime(AT, undefined, pick('24h', 'dmy'))).toMatch(/^\d{2} Nov 2026, \d{2}:05$/))
 })

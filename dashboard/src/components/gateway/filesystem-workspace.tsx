@@ -22,6 +22,7 @@ function parent(path: string) {
 
 function age(seconds: number | null) {
   if (seconds === null) return 'Time unknown'
+  if (seconds < 5) return 'Just now'
   if (seconds < 60) return `${Math.round(seconds)}s ago`
   if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`
   return `${Math.round(seconds / 3600)} hr ago`
@@ -94,7 +95,7 @@ export function GatewayFilesystemWorkspace({ client }: { client: GatewayFilesyst
 
   return <GatewayPageFrame><div className="space-y-6">
     <PageHeader actionsOnly title="Files" description="Look through the folders on your server that Conker is allowed to see." density="compact" actions={root ? <WorkspaceAction disabled={pending} onClick={() => void request(root.id, currentPath)}><RefreshCw />{pending ? 'Checking…' : directory ? 'Refresh' : 'Open folder'}</WorkspaceAction> : undefined} />
-    <div className="flex flex-wrap items-center gap-2 border-y py-3 text-xs text-muted-foreground"><ShieldCheck className="size-4" /><span>Names only. Files can’t be opened, changed or deleted here.</span></div>
+    <div className="flex items-start gap-2 border-y py-3 text-xs text-muted-foreground"><ShieldCheck className="size-4 shrink-0" aria-hidden="true" /><span>Names only. Files can’t be opened, changed or deleted here.</span></div>
 
     {catalogue?.mode === 'configured' && <section className="grid gap-3 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] sm:items-end">
       <label className="grid gap-1.5 text-sm font-medium">Folder

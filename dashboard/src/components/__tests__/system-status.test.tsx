@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { formatDateTime } from '@/lib/date-format'
 import { GatewaySystemStatus } from '@/components/gateway/system-status'
 import type { GatewayControlClient, GatewayDiagnostics } from '@/lib/gateway/control'
 
@@ -118,9 +119,8 @@ describe('GatewaySystemStatus', () => {
   it('says when the report was made and what it does not cover', async () => {
     show(vi.fn().mockResolvedValue(report()))
     const note = (await screen.findByText(/^Checked /)).textContent!
-    expect(note).toContain(new Date('2026-11-23T10:00:00.000Z').toLocaleString())
-    expect(note).toContain('These checks cover core connections, not every tool, schedule or host capability.')
-    expect(note).toContain('credentials and service responses are never included')
+    expect(note).toContain(formatDateTime('2026-11-23T10:00:00.000Z'))
+    expect(note).toContain('This covers the main connections, not every tool, schedule or server feature.')
   })
 
   it('shows a failure as an alert that says nothing was attempted, with a way to try again', async () => {

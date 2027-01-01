@@ -14,6 +14,7 @@ const icons = { processes: Cpu, ports: Network, containers: Box } as const
 
 function age(seconds: number | null) {
   if (seconds === null) return 'Time unknown'
+  if (seconds < 5) return 'Just now'
   if (seconds < 60) return `${Math.round(seconds)}s ago`
   if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`
   return `${Math.round(seconds / 3600)} hr ago`
@@ -94,11 +95,11 @@ export function GatewayHostInventoryWorkspace({ client, section }: { client: Gat
       {sample.state === 'failed' && <p className="text-sm text-destructive-foreground">The result couldn’t be read safely, so nothing is shown. Press Check now to try again.</p>}
       {sample.observation && <>
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted-foreground"><span>Checked {formatDateTime(sample.observation.sampledAt)}</span>{sample.observation.unavailableFieldCount > 0 && <span>{sample.observation.unavailableFieldCount} {sample.observation.unavailableFieldCount === 1 ? 'detail' : 'details'} couldn’t be read</span>}</div>
-        {observed?.errors.length ? <p className="text-sm text-muted-foreground">Some of it couldn’t be read: {observed.errors.map(value => value.replaceAll('_', ' ')).join(', ')}.</p> : null}
+        {observed?.errors.length ? <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Why some details are missing</summary><p className="mt-1">{observed.errors.map(value => value.replaceAll('_', ' ')).join(', ')}</p></details> : null}
         {rows.length === 0 ? <div className="border-y py-12 text-center"><p className="text-sm font-medium">No {labels[section].toLocaleLowerCase()} found</p><p className="mt-1 text-sm text-muted-foreground">{emptyReason(sample.observation, section)}</p></div> : <div className="divide-y border-y">
-          {section === 'processes' && sample.observation.processes.results.map(item => <div key={item.id} className="grid gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.name || 'Unnamed process'}</p></div><Badge variant="outline" className="capitalize">{item.status}</Badge><p className="text-xs text-muted-foreground">{memory(item.memoryBytes)}</p></div>)}
-          {section === 'ports' && sample.observation.ports.results.map(item => <div key={item.id} className="grid gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"><div><p className="text-sm font-medium">{item.protocol.toUpperCase()} {item.hostPort}{item.targetPort ? ` → ${item.targetPort}` : ''}</p><p className="mt-1 text-xs text-muted-foreground">{reachLabels[item.addressScope]}</p></div><Badge variant="outline">{portStates[item.state]}</Badge><p className="text-xs text-muted-foreground">{portOwner(sample.observation!, item)}</p></div>)}
-          {section === 'containers' && sample.observation.containers.results.map(item => <div key={item.id} className="grid gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.name || 'Unnamed container'}</p></div><Badge variant="outline" className="capitalize">{item.status}</Badge></div>)}
+          {section === 'processes' && sample.observation.processes.results.map(item => <div key={item.id} className="grid gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.name || 'Unnamed process'}</p></div><Badge variant="outline" className="justify-self-start capitalize">{item.status}</Badge><p className="text-xs text-muted-foreground">{memory(item.memoryBytes)}</p></div>)}
+          {section === 'ports' && sample.observation.ports.results.map(item => <div key={item.id} className="grid gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"><div><p className="text-sm font-medium">{item.protocol.toUpperCase()} {item.hostPort}{item.targetPort ? ` → ${item.targetPort}` : ''}</p><p className="mt-1 text-xs text-muted-foreground">{reachLabels[item.addressScope]}</p></div><Badge variant="outline" className="justify-self-start">{portStates[item.state]}</Badge><p className="text-xs text-muted-foreground">{portOwner(sample.observation!, item)}</p></div>)}
+          {section === 'containers' && sample.observation.containers.results.map(item => <div key={item.id} className="grid gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.name || 'Unnamed container'}</p></div><Badge variant="outline" className="justify-self-start capitalize">{item.status}</Badge></div>)}
         </div>}
       </>}
     </>}
