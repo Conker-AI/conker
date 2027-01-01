@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { RuntimeTurn } from '@/lib/gateway/runtime'
 import { plainStatus } from './plain-status'
+import { ViewCard } from './view-card'
 
 /** What the newest answer took from long-term memory. Pi records this per answer, never for the whole chat. */
 function memoryLine(turns: readonly RuntimeTurn[]): string {
@@ -14,14 +15,13 @@ function memoryLine(turns: readonly RuntimeTurn[]): string {
 
 export function ContextMemoryLine({ turns }: { turns: readonly RuntimeTurn[] }) {
   return (
-    <section className="space-y-2" aria-label="Memory">
-      <h3 className="text-sm font-medium">Memory</h3>
-      <p className="text-sm text-muted-foreground">
+    <ViewCard title="Memory">
+      <p>
         {memoryLine(turns)}{' '}
-        <Link to="/memory" className="text-foreground underline underline-offset-4">
+        <Link to="/memory" className="underline underline-offset-4">
           Open memory
         </Link>
       </p>
-    </section>
+    </ViewCard>
   )
 }

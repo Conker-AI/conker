@@ -14,8 +14,8 @@ import { GatewayModelPicker } from './model-picker'
 import { GatewaySkillPicker } from './skill-picker'
 import { ThinkControl } from './think-control'
 import { ChatDetails } from './chat-details'
-import { useState, type Dispatch, type RefObject, type SetStateAction, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { type Dispatch, type RefObject, type SetStateAction, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Brain, Layers, ListTree, MoreHorizontal, RefreshCw, Sparkles, Wrench } from 'lucide-react'
 import { SubmissionRecovery } from './submission-recovery'
 import type { TaskDispatchIntent } from './task-dispatch-state'
@@ -35,7 +35,8 @@ import { PromptEnhanceControl } from './prompt-enhance-control'
 import { ChatTitle } from './chat-title'
 import { nameChat } from './chat-title-actions'
 import { ChatOutputControl } from './chat-output-control'
-import { ChatContextControl } from './chat-context-control'
+import { ChatContextPage } from './chat-context-page'
+import { chatPageIn, chatPagePath } from './chat-pages'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { AnswerToolsContext } from '@/lib/chat/answer-tools-context'
 
@@ -55,24 +56,29 @@ export function OpenChatView({ visible, knownForgotten, current, safeSessions, s
   dictating: boolean; templateActive: boolean; inspectSubmission: (saved: RuntimePendingSubmission) => Promise<void>; setSkillChoices: (id: string, skillIds: string[]) => void; setThinkChoice: (id: string, think: boolean) => void
 }) {
   const phone = useIsMobile()
-  const [contextOpen, setContextOpen] = useState(false)
-  // Details belong to the chat they were opened in: another chat starts with them closed.
-  const [detailsFor, setDetailsFor] = useState<string | null>(null)
+  const navigate = useNavigate()
+  const location = useLocation()
+  // Context and Details are pages of this chat with their own address, so Back returns to the messages.
+  const named = visible && current && !knownForgotten ? chatPageIn(location.search) : null
+  const view = named === 'context' && !control ? null : named
   const refreshChat = () => { if (chat.checkHistory.availability === 'enabled') void chat.checkHistory.run() }
   return <>
     {visible && <GatewayHeader context={<><BackToChats /><ChatTitle control={knownForgotten ? undefined : control} sessionId={current && !knownForgotten ? current.id : null} disabled={pending || historyLoading || Boolean(attempt)} onChanged={refreshChat} title={knownForgotten ? 'Forgotten chat' : current?.title || safeSessions.find(item => item.id === selected)?.title || (selected ? 'Chat' : 'New chat')} /></>}>
       {control && !knownForgotten && <GatewayCallLauncher compact client={control.calls} conversationId={selected} disabled={pending || historyLoading || Boolean(attempt)} />}
-      {control && current && !knownForgotten && <ChatContextControl key={`context:${current.id}`} {...(phone ? { open: contextOpen, onOpenChange: setContextOpen } : {})} control={control} sessionId={current.id} lastMessageId={current.messages.at(-1)?.id ?? null} turns={current.turns} disabled={pending || historyLoading || Boolean(attempt)} onChanged={refreshChat} />}
+      {!phone && control && current && !knownForgotten && <Button size="icon" variant={view === 'context' ? 'secondary' : 'ghost'} aria-label="Context" title="Context" aria-current={view === 'context' ? 'page' : undefined} render={<Link to={chatPagePath(current.id, view === 'context' ? null : 'context')} />}><Layers /></Button>}
       <DropdownMenu><DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label="Chat options" />}><MoreHorizontal /></DropdownMenuTrigger><DropdownMenuContent align="end">
         <DropdownMenuItem disabled={chat.checkHistory.availability !== 'enabled'} onClick={() => { if (chat.checkHistory.availability === 'enabled') void chat.checkHistory.run() }}><RefreshCw />Refresh this chat</DropdownMenuItem>
         <DropdownMenuItem render={<Link to="/memory" />}><Brain />Open memory</DropdownMenuItem>
         <DropdownMenuItem render={<Link to="/tools" />}><Wrench />Open tools</DropdownMenuItem>
         {phone && control && current && !knownForgotten && <DropdownMenuItem disabled={pending || historyLoading || Boolean(attempt)} onClick={() => void nameChat(control, current.id, refreshChat)}><Sparkles />Name this chat</DropdownMenuItem>}
-        {phone && control && current && !knownForgotten && <DropdownMenuItem onClick={() => setContextOpen(true)}><Layers />Context</DropdownMenuItem>}
-        {current && !knownForgotten && current.turns.length > 0 && <DropdownMenuItem onClick={() => setDetailsFor(open => open === current.id ? null : current.id)}><ListTree />Details</DropdownMenuItem>}
+        {phone && control && current && !knownForgotten && <DropdownMenuItem render={<Link to={chatPagePath(current.id, 'context')} />}><Layers />Context</DropdownMenuItem>}
+        {current && !knownForgotten && current.turns.length > 0 && <DropdownMenuItem render={<Link to={chatPagePath(current.id, 'details')} />}><ListTree />Details</DropdownMenuItem>}
       </DropdownMenuContent></DropdownMenu>
     </GatewayHeader>}
-    {visible && current && !knownForgotten && detailsFor === current.id && <ChatDetails key={`details:${current.id}`} current={current} client={client} privacy={privacy} active={visible} busy={Boolean(operation) || detailPending} explained={chat.outcomes?.map(outcome => outcome.id) ?? []} onResume={turnId => void resumeTurn(turnId)} onClose={() => setDetailsFor(null)} />}
+    {view === 'context' && control && current && !knownForgotten && <ChatContextPage key={`context:${current.id}`} control={control} sessionId={current.id} lastMessageId={current.messages.at(-1)?.id ?? null} turns={current.turns} disabled={pending || historyLoading || Boolean(attempt)} onChanged={refreshChat} />}
+    {view === 'details' && current && !knownForgotten && <ChatDetails key={`details:${current.id}`} current={current} client={client} privacy={privacy} active={visible} busy={Boolean(operation) || detailPending} onResume={turnId => { navigate(chatPagePath(current.id, null)); void resumeTurn(turnId) }} />}
+    {/* The conversation stays mounted behind a page, so its scroll position, draft and live answer carry on. */}
+    <div className={view ? 'hidden' : 'contents'}>
     {observation.error && current && <div className={`${conversationColumn} shrink-0 py-2`}><p role="status" className="text-sm text-muted-foreground">{'Chat updates are delayed. Showing the last saved history while checking again.'} <Button variant="link" size="sm" className="h-auto p-0" onClick={observation.refresh}>Check now</Button></p></div>}
     <ConversationHistory key={selected} sessionId={selected} focusedMessageId={focusedMessageId} writing={Boolean(chat.generation)}>
       {knownForgotten && <p className="text-sm text-muted-foreground">This conversation was forgotten. Sending is disabled.</p>}{current && hasActiveRuntimeTurn(current) && !chat.outcomes?.length && <p role="status" className="text-sm text-muted-foreground">The server has an unfinished turn. Check history for its status before sending again.</p>}<AnswerToolsContext.Provider value={control && current && !knownForgotten && current.status === 'open' ? { answers: control.chatAnswers, reviews: control.chatReviews, context: control.chatContext, disabled: pending || historyLoading || Boolean(attempt), refresh: refreshChat } : null}><ChatTranscript chat={chat} /></AnswerToolsContext.Provider>
@@ -97,6 +103,7 @@ export function OpenChatView({ visible, knownForgotten, current, safeSessions, s
       </>} />
       </ComposerModeProvider>
       <DraftSaveStatus key={`draft-status:${selected}`} entry={draftEntries[selected]} controller={draftController} draftKey={selected} disabled={sendPending || current?.status === 'forgotten'} />
+    </div>
     </div>
   </>
 }

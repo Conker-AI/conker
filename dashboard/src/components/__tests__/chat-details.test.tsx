@@ -3,12 +3,12 @@ import { MemoryRouter } from 'react-router-dom'
 import { createStore } from 'zustand/vanilla'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChatDetails } from '@/components/gateway/chat-details'
+import { chatPageIn, chatPagePath } from '@/components/gateway/chat-pages'
 import { ContextMemoryLine } from '@/components/gateway/context-memory-line'
 import type { GatewayRuntimeClient, RuntimeMemory, RuntimeSessionDetail, RuntimeTurn } from '@/lib/gateway/runtime'
+import { gatewayConversationLink, resolveGatewayRoute } from '@/components/gateway/navigation'
 import type { GatewaySourcePrivacyState } from '@/components/gateway/source-privacy'
 
-// jsdom has no layout, so it has no scrollIntoView.
-HTMLElement.prototype.scrollIntoView = () => {}
 afterEach(cleanup)
 
 const memory = (retrieval?: RuntimeMemory['retrieval']): RuntimeMemory => ({ configured: true, pendingIngestion: 0, blockedDelivery: 0, pendingDeletion: 0, notices: [], ...(retrieval ? { retrieval } : {}) })
@@ -57,10 +57,22 @@ describe('ContextMemoryLine', () => {
   })
 })
 
+describe('chat pages', () => {
+  it('reads the page from the address, and only for a chat', () => {
+    expect(chatPageIn('?session=ses_1&view=context')).toBe('context')
+    expect(chatPageIn('?session=ses_1&view=thinking')).toBeNull()
+    expect(chatPageIn('?view=details')).toBeNull()
+  })
+  it('opens a new chat at an address the app knows', () => {
+    const link = gatewayConversationLink('ses_2')
+    expect(link).toBe(chatPagePath('ses_2', null))
+    expect(resolveGatewayRoute(link.split('?')[0])).toBe('chat')
+  })
+})
+
 describe('ChatDetails', () => {
   const show = (turns: RuntimeTurn[]) => {
     const onResume = vi.fn()
-    const onClose = vi.fn()
     render(
       <MemoryRouter>
         <ChatDetails
@@ -69,23 +81,20 @@ describe('ChatDetails', () => {
           privacy={createStore(() => ({ sessionIds: [] })) as unknown as GatewaySourcePrivacyState}
           active
           busy={false}
-          explained={[]}
           onResume={onResume}
-          onClose={onClose}
         />
       </MemoryRouter>,
     )
-    return { onResume, onClose }
+    return { onResume }
   }
   it('lists every answer, newest first, with its model and time', () => {
     show([turn('a', 1), turn('b', 2)])
     expect(screen.getAllByText(/model-/).map(node => node.textContent)).toEqual([expect.stringMatching(/model-b · 12 s$/), expect.stringMatching(/model-a · 12 s$/)])
   })
-  it('keeps the way on for an answer that is missing, and closes', () => {
-    const { onResume, onClose } = show([turn('a', 1, { status: 'acted_no_reply', acted: true })])
+  it('keeps the way on for an answer that is missing, and the way back to the chat', () => {
+    const { onResume } = show([turn('a', 1, { status: 'acted_no_reply', acted: true })])
     fireEvent.click(screen.getByRole('button', { name: 'Ask only for the reply' }))
     expect(onResume).toHaveBeenCalledWith('a')
-    fireEvent.click(screen.getByRole('button', { name: 'Close details' }))
-    expect(onClose).toHaveBeenCalled()
+    expect(screen.getByRole('link', { name: 'Back to chat' }).getAttribute('href')).toBe('/chat?session=ses_1')
   })
 })

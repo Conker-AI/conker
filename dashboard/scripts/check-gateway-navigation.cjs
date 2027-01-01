@@ -98,10 +98,15 @@ assert.doesNotMatch(shell, /conker-reference/, 'No side column or sheet for conv
 // One Context button and one Details entry (owner, 1 January 2027): no Thinking or Logs tabs.
 const openChat = fs.readFileSync(path.join(root, 'src/components/gateway/open-chat-view.tsx'), 'utf8')
 assert.doesNotMatch(header + shell + openChat, /ConversationView|data-conversation-view/, 'The chat bar has no view tabs')
-assert.equal([...openChat.matchAll(/<ChatContextControl /g)].length, 1, 'One Context button')
+assert.equal([...openChat.matchAll(/aria-label="Context"/g)].length, 1, 'One Context button')
+assert.match(openChat, /<div className=\{view \? 'hidden' : 'contents'\}>/, 'The conversation stays mounted behind a page')
 assert.match(openChat, /<ListTree \/>Details<\/DropdownMenuItem>/, 'Details open from the chat menu')
 const details = fs.readFileSync(path.join(root, 'src/components/gateway/chat-details.tsx'), 'utf8')
-assert.match(details, /<InlineDetails title="Details"/, 'Details open in place under the chat bar')
+const contextPage = fs.readFileSync(path.join(root, 'src/components/gateway/chat-context-page.tsx'), 'utf8')
+for (const source of [details, contextPage]) {
+  assert.match(source, /<ChatPage sessionId=/, 'Context and Details are full pages of the chat')
+  assert.doesNotMatch(source, /InlineDetails|Dialog/, 'Never a window or box on top of the chat (owner, 27 December)')
+}
 assert.doesNotMatch(details, /setTimeout|setInterval|Math\.random/, 'Details show saved records only; no timers or invented steps')
 const tools = fs.readFileSync(path.join(root, 'src/components/gateway/tools-inventory.tsx'), 'utf8')
 assert.match(tools, /Actions follow your saved permissions and approval rules/)
