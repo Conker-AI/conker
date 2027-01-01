@@ -1,5 +1,3 @@
-import { skillLabel } from '../skill-label'
-
 export type ToolRecordView = {
   tool: string | null // 'sandbox.run'
   label: string // human name: last dotted part, '_' and '-' to spaces, first letter up: 'Run'; null tool -> 'Tool'
@@ -54,7 +52,7 @@ function ownTool(tool: string, result: Fields | null): (Pick<ToolRecordView, 'la
   }
   if (tool === 'conker.open_skill') {
     const skill = text(result?.skill)
-    if (result?.status === 'opened' && skill) return { label: 'Opened a skill', status: 'ok', summary: cut(skillLabel(skill)) }
+    if (result?.status === 'opened' && skill) return { label: 'Opened a skill', status: 'ok', summary: cut(skill.replace(/-+/g, ' ').replace(/^./, first => first.toUpperCase())) }
     return { label: 'Opened a skill', status: 'failed', summary: 'Not one it can open' }
   }
   if (tool !== 'conker.run_agent') return null
