@@ -187,6 +187,35 @@ def test_the_link_is_only_the_code_page_link():
         assert sign_in_link(refused) is None, refused
 
 
+SHORT = "https://claude.ai/oauth/authorize?z-" + "aB3_-" * 8 + "xyz"
+
+
+def test_the_short_link_counts_only_in_its_exact_form():
+    """What Claude Code 2.1.354 and later print, on a line of its own or not."""
+    assert sign_in_link(f"If the browser didn't open, visit: {SHORT}\n") == SHORT
+    assert sign_in_link(f"{SHORT}\n") == SHORT
+    for refused in (
+        SHORT.replace("https:", "http:"),
+        SHORT.replace("claude.ai", "claude.ai.example.net"),
+        SHORT.replace("claude.ai", "user@claude.ai"),
+        SHORT.replace("claude.ai", "claude.ai:8443"),
+        SHORT.replace("/oauth/authorize", "/oauth/elsewhere"),
+        SHORT.replace("?z-", "?"),
+        SHORT + "&redirect_uri=https%3A%2F%2Fevil.example",
+        SHORT + "#fragment",
+        "https://claude.ai/oauth/authorize?z-short",
+        SHORT + "x" * 128,
+    ):
+        assert sign_in_link(refused) is None, refused
+
+
+def test_a_short_link_shows_no_state_so_only_the_shape_of_its_code_is_checked_here():
+    assert link_state(SHORT) is None
+    assert code_matches(CODE, SHORT)
+    for refused in ("", "no-hash", CODE + "#again", CODE + "\n", "two words#" + STATE):
+        assert not code_matches(refused, SHORT), refused
+
+
 def test_a_code_belongs_to_its_link_by_the_state():
     assert code_matches(CODE, LINK)
     for refused in (
@@ -226,6 +255,17 @@ def test_sign_in_relays_the_link_and_one_code_then_reads_connected(signin):
     assert CODE not in repr(vars(signin)) and STATE not in json.dumps(done)
     argv, process = signin.started[0]
     assert argv[-1] == "login-relay" and process.wait(timeout=5) == 0
+
+
+def test_with_a_short_link_claude_code_refuses_a_code_from_another_sign_in(signin, monkeypatch):
+    monkeypatch.setenv("FAKE_LINK", SHORT)
+    monkeypatch.setenv("FAKE_MODE", "reject")
+    pending = signin.apply({"operation": "login"})
+    assert pending["authorizationUrl"] == SHORT and pending["codeEntry"] is True
+    other = "synthetic-authorization-code#" + "t" * 43
+    ended = signin.apply({"operation": "code", "loginId": pending["loginId"], "code": other})
+    assert codes(signin) == [other + "\n"]
+    assert ended["loginState"] == "failed" and ended["problem"] == "code_rejected"
 
 
 def test_a_code_from_another_sign_in_is_never_sent(signin):

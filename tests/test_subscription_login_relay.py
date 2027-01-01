@@ -163,6 +163,16 @@ def test_only_the_link_and_the_outcome_leave_the_runtime(relay):
     assert run.children[0].poll() == 0
 
 
+def test_the_short_link_of_newer_claude_code_is_relayed(relay, monkeypatch):
+    short = "https://claude.ai/oauth/authorize?z-" + "a" * 43
+    monkeypatch.setenv("FAKE_LINK", short)
+    run = relay()
+    run.send(CODE + b"\n")
+    events = run.finish()
+    run.close()
+    assert events == [{"event": "link", "url": short}, {"event": "end", "outcome": "connected"}]
+
+
 def test_a_code_claude_code_refuses_ends_failed(relay):
     run = relay()
     wait_for_link(run)
