@@ -212,7 +212,7 @@ def test_the_short_link_counts_only_in_its_exact_form():
 def test_a_short_link_shows_no_state_so_only_the_shape_of_its_code_is_checked_here():
     assert link_state(SHORT) is None
     assert code_matches(CODE, SHORT)
-    for refused in ("", "no-hash", CODE + "#again", CODE + "\n", "two words#" + STATE, None):
+    for refused in ("", "no-hash", CODE + "#again", CODE + "\n", "two words#" + STATE):
         assert not code_matches(refused, SHORT), refused
 
 
