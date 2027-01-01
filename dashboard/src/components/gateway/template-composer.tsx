@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { LayoutTemplate, X } from 'lucide-react'
@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom'
 import { missingRequired } from '@/lib/chat/prompt-templates'
 import type { PromptTemplatesClient } from '@/lib/gateway/prompt-templates'
 import { chooseTemplate, changeTemplateValues, loadTemplates, templateText, useTemplateCatalogue, useTemplateEntry } from './template-store'
-import { composerItem, useComposerValue } from '@/components/chat/composer-items'
+import { ComposerSendContext, composerItem, useComposerValue } from '@/components/chat/composer-items'
 import { cn } from '@/lib/utils'
 import { useServerSetting } from '@/settings/server-setting'
 
@@ -94,6 +94,11 @@ composerItem(TemplatePicker, 'template')
 
 export function TemplateInput({ draftKey, disabled, onText, onSubmit }: { draftKey: string; disabled?: boolean; onText: (text: string) => void; onSubmit: () => void }) {
   const entry = useTemplateEntry(draftKey)
+  const gate = useContext(ComposerSendContext)
+  const latestSubmit = useRef(onSubmit)
+  useEffect(() => {
+    latestSubmit.current = onSubmit
+  })
   // Settings > Prompts > Required fields must be filled: on, the message waits for them; off, they are a reminder.
   const required = useServerSetting('prompts.required_fields', true)
   if (!entry) return null
@@ -114,7 +119,7 @@ export function TemplateInput({ draftKey, disabled, onText, onSubmit }: { draftK
         template={template}
         values={entry.values}
         disabled={disabled}
-        onSubmit={onSubmit}
+        onSubmit={() => gate(() => latestSubmit.current())}
         onChange={values => {
           changeTemplateValues(draftKey, values)
           onText(templateText(template, values, required))

@@ -95,7 +95,7 @@ export function GatewayModelPicker({
 
   useEffect(() => {
     if (!connect || !catalogue) return
-    connect({ layout, effort: effortValue, ready: hasEffort && effortReady, setEffort: next => void chooseEffort.current(next) })
+    connect({ layout, effort: effortValue, ready: hasEffort && effortReady, setEffort: next => chooseEffort.current(next) })
     return () => connect(null)
   }, [connect, catalogue, layout, effortValue, hasEffort, effortReady])
 
@@ -139,6 +139,8 @@ export function GatewayModelPicker({
     }
   }
   const choose = async (key: string) => {
+    // His own pick: Auto leaves this message alone.
+    mode?.takeOver()
     if (key.startsWith(ADD_KEY)) return addAndChoose(key.slice(ADD_KEY.length))
     setAddError('')
     onChange(key === AUTO_KEY ? '' : key)
@@ -160,7 +162,17 @@ export function GatewayModelPicker({
         error={addError}
         effort={
           effort
-            ? { value: chatEffort.effort, onChange: next => void chatEffort.choose(next), disabled: disabled || chatEffort.saving || !chatEffort.ready, note: chatEffort.note, error: chatEffort.error, newChat: chatEffort.newChat }
+            ? {
+                value: chatEffort.effort,
+                onChange: next => {
+                  mode?.takeOver()
+                  void chatEffort.choose(next)
+                },
+                disabled: disabled || chatEffort.saving || !chatEffort.ready,
+                note: chatEffort.note,
+                error: chatEffort.error,
+                newChat: chatEffort.newChat,
+              }
             : undefined
         }
       />
