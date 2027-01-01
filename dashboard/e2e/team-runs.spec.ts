@@ -9,6 +9,7 @@ const RUN = `teamrun_${'a'.repeat(32)}`
 async function openRun(page: Page, scenario = '') {
   if (scenario) await page.addInitScript(value => sessionStorage.setItem('conker-fake-team-run', value), scenario)
   const errors = await open(page, '/agents?tab=teams')
+  await page.getByText('Open a run by its id').click()
   await page.getByLabel('Run id').fill(RUN)
   await page.getByRole('button', { name: 'Open run' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
@@ -18,6 +19,7 @@ async function openRun(page: Page, scenario = '') {
 test('team runs: a bad id is refused in words, a good one opens the run', async ({ page }) => {
   const errors = await open(page, '/agents?tab=teams')
   await expect(page.getByRole('heading', { name: 'Team runs' })).toBeVisible()
+  await page.getByText('Open a run by its id').click()
   await page.getByLabel('Run id').fill('teamrun_nope')
   await page.getByRole('button', { name: 'Open run' }).click()
   await expect(page.getByRole('alert')).toContainText('not a run id')
@@ -95,4 +97,23 @@ test('team runs: a run opened once is remembered in this browser and listed agai
   await page.reload()
   await page.locator('main:not([role="status"])').first().waitFor()
   await expect(page.getByRole('button', { name: /^Weekly planning team \d+ role/ })).toBeVisible()
+})
+
+test('team runs: a team gets a task from its own page, and nothing works until the first role is started', async ({ page }) => {
+  const errors = await open(page, '/agents?tab=teams')
+  await page.getByRole('link', { name: /Weekly planning team/ }).click()
+  await page.getByRole('button', { name: 'Give a task' }).click()
+  const ask = page.getByRole('dialog', { name: 'Give Weekly planning team a task' })
+  await expect(ask.getByRole('button', { name: 'Continue' })).toBeDisabled()
+  await ask.getByLabel('What should they do?').fill('Plan the tournament week')
+  await ask.getByRole('button', { name: 'Continue' }).click()
+  const run = page.getByRole('dialog', { name: 'Weekly planning team' })
+  await expect(run.getByText('No role has run yet. It starts with Planner.')).toBeVisible()
+  await run.getByRole('button', { name: 'Run Planner' }).click()
+  await expect(run.getByText('Between roles')).toBeVisible({ timeout: 15_000 })
+  await expect(run.getByText(/Planner answered/)).toBeVisible()
+  // Closing it leaves the run in the list.
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: /Weekly planning team.*1 role has/ })).toBeVisible()
+  expect(errors).toEqual([])
 })

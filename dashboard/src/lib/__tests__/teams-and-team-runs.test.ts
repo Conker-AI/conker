@@ -212,6 +212,29 @@ describe('team runs', () => {
     await kind(createTeamRunsClient(fakeAuth(wireRun({ extra: 1 })).auth).get(rid), 'invalid-response')
   })
 
+  it('starts a run from a saved team in one chat, and sends the same request again on a retry', async () => {
+    const team = { id: `team_${hex('c')}`, revision: 2 }
+    const task = { request: `ui_start_${hex('1')}`, sessionId: `ses_${hex('d', 16)}`, text: 'Plan the trip' }
+    const { auth, calls } = fakeAuth(wireRun())
+    const client = createTeamRunsClient(auth)
+    expect((await client.start(team, task)).id).toBe(rid)
+    await client.start(team, task)
+    expect(calls[0].path).toBe(`${base}/from-team/${team.id}`)
+    expect(calls[0].init.body).toEqual({ request_id: task.request, expected_revision: 2, source_session_id: task.sessionId, text: 'Plan the trip', budgetMode: 'observed-stop', acknowledgeCurrentCallMayOvershoot: true })
+    expect(calls[1].init.body).toEqual(calls[0].init.body)
+  })
+
+  it('refuses to start without a saved team, and says why Pi refused', async () => {
+    const team = { id: `team_${hex('c')}`, revision: 2 }
+    const task = { request: `ui_start_${hex('1')}`, sessionId: `ses_${hex('d', 16)}`, text: 'Plan the trip' }
+    const { auth, calls } = fakeAuth(wireRun())
+    await kind(createTeamRunsClient(auth).start({ id: 'x', revision: 2 }, task), 'validation')
+    expect(calls).toEqual([])
+    const start = (answer: unknown) => createTeamRunsClient(fakeAuth(answer).auth).start(team, task)
+    await expect(start(new GatewayError('http', 409, undefined, 'models_required'))).rejects.toMatchObject({ code: 'models_required', message: expect.stringContaining('Settings > Models') })
+    await expect(start(wireRun({ teamId: `team_${hex('9')}` }))).rejects.toMatchObject({ name: 'TeamRunError', code: null })
+  })
+
   it('runs one role in the background at the revision it saw, with or without a reviewed handoff', async () => {
     const { auth, calls } = fakeAuth(wireRun())
     const client = createTeamRunsClient(auth)
