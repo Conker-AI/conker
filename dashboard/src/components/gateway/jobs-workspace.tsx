@@ -37,9 +37,14 @@ const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 
 function mutationMessage(error: unknown) { return error instanceof GatewayJobMutationError ? error.message : gatewayError(error).message }
 const problems = { needs_approval: 'This tool asks for your OK each time, so it can’t start the job on its own. Pick a tool that only reads.', no_credential: 'This agent has no tool access for scheduled work.', failed: 'The tool didn’t answer at the last look; Conker tries again at the next one.' } as const
+/** "mcp.telegram.messages" reads as "Telegram messages"; the full id stays in the tool picker. */
+function watchedName(toolId: string) {
+  const words = toolId.replace(/^mcp\./, '').replace(/[._-]+/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
 function describeTiming(job: GatewayJob) {
   const watch = job.definition.watch
-  if (watch) return `When ${watch.toolId} has something new · looks every ${watch.everyMinutes} min`
+  if (watch) return `When ${watchedName(watch.toolId)} has something new · looks every ${watch.everyMinutes} min`
   if (job.definition.target.kind === 'agent' && job.definition.target.clock === false) return 'When its webhook is called'
   const timing = job.definition.timing
   if (timing.kind === 'interval') return `Every ${timing.hours} ${timing.hours === 1 ? 'hour' : 'hours'}`
