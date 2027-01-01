@@ -5,7 +5,7 @@ import { createNativeClaudeClient } from '../gateway/native-claude'
 import { createAsksClient } from '../gateway/asks'
 import { createBrowserSessionsClient } from '../gateway/browser-sessions'
 import { createMemoryBeliefsClient } from '../gateway/memory-beliefs'
-import { createOpenLoopsClient } from '../gateway/open-loops'
+import { createOpenLoopsClient, loopProblem } from '../gateway/open-loops'
 import { createGatewayPlansClient } from '../gateway/plans'
 import { createGatewaySearchClient } from '../gateway/search'
 import { createMemoryUsesClient } from '../gateway/memory-uses'
@@ -244,6 +244,42 @@ describe('open loops client', () => {
       { state: 'done', limit: 50, after: 'cur' },
     ])
     await kind(createOpenLoopsClient(fakeAuth({ items: [] }).auth).list('open'), 'invalid-response')
+  })
+
+  const loop = {
+    id: `loop_${'a'.repeat(32)}`,
+    sessionId: 's1',
+    sessionTitle: 'T',
+    messageId: null,
+    quote: null,
+    text: 'Call Maya',
+    promisedBy: 'owner',
+    dueOn: null,
+    overdue: false,
+    state: 'open',
+    revision: 3,
+    createdAt: 1,
+    updatedAt: 1,
+  } as const
+
+  it('adds a promise and changes its state at the revision it saw', async () => {
+    const { auth, calls } = fakeAuth({ loop })
+    const client = createOpenLoopsClient(auth)
+    expect(await client.add({ sessionId: 's1', text: 'Call Maya', promisedBy: 'owner', dueOn: null })).toEqual(loop)
+    await client.setState(loop, 'done')
+    expect(calls.map(call => [call.path, call.init.method, call.init.body])).toEqual([
+      ['/api/control/pi/open-loops', 'POST', { session_id: 's1', text: 'Call Maya', promised_by: 'owner', due_on: null }],
+      [`/api/control/pi/open-loops/${loop.id}/state`, 'POST', { state: 'done', expected_revision: 3 }],
+    ])
+    await kind(client.setState({ id: 'loop_1', revision: 1 }, 'done'), 'validation')
+    await kind(createOpenLoopsClient(fakeAuth({ loop: { ...loop, id: `loop_${'b'.repeat(32)}` } }).auth).setState(loop, 'done'), 'invalid-response')
+  })
+
+  it('says in plain words why a promise was not saved', () => {
+    expect(loopProblem(new GatewayError('upstream-denied', 403))).toContain('next Conker update')
+    expect(loopProblem(new GatewayError('http', 404))).toContain('no longer there')
+    expect(loopProblem(new GatewayError('http', 409))).toContain('the list changed, or it is full')
+    expect(loopProblem(new Error('boom'))).toBe(new GatewayError('network').message)
   })
 })
 

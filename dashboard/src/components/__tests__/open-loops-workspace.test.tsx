@@ -2,10 +2,18 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GatewayOpenLoops } from '@/components/gateway/open-loops-workspace'
+import { toastManager } from '@/components/ui/toast'
 import type { OpenLoop, OpenLoopPage, OpenLoopsClient } from '@/lib/gateway/open-loops'
+import type { RuntimeSession } from '@/lib/gateway/runtime'
 import { GatewayError } from '@/lib/gateway/transport'
 
-afterEach(() => cleanup())
+vi.mock('@/components/ui/toast', () => ({ toastManager: { add: vi.fn() } }))
+const toast = vi.mocked(toastManager.add)
+
+afterEach(() => {
+  cleanup()
+  toast.mockClear()
+})
 
 const loop = (over: Partial<OpenLoop> = {}): OpenLoop => ({
   id: `loop_${'0'.repeat(32)}`,
@@ -26,10 +34,11 @@ const loop = (over: Partial<OpenLoop> = {}): OpenLoop => ({
 const page = (items: OpenLoop[], nextAfter: string | null = null): OpenLoopPage => ({ today: '2026-11-23', timeZone: 'UTC', items, nextAfter })
 
 type List = OpenLoopsClient['list']
-function show(list: List) {
+const session = (over: Partial<RuntimeSession> = {}): RuntimeSession => ({ id: 'sess_1', parentId: null, title: 'Taxes', status: 'open', createdAt: '2026-11-01T10:00:00Z', closedAt: null, summary: null, ...over })
+function show(list: List, writes: Partial<OpenLoopsClient> = {}, chats: () => Promise<RuntimeSession[]> = async () => [session()]) {
   render(
     <MemoryRouter>
-      <GatewayOpenLoops client={{ list } as OpenLoopsClient} />
+      <GatewayOpenLoops client={{ list, ...writes } as OpenLoopsClient} chats={chats} />
     </MemoryRouter>,
   )
 }
@@ -46,13 +55,12 @@ describe('GatewayOpenLoops', () => {
     expect(checkAgain().disabled).toBe(false)
   })
 
-  it('explains the page and points to the command line for changes', async () => {
+  it('explains the page without typed commands', async () => {
     show(vi.fn().mockResolvedValue(page([])))
     await screen.findByText('Nothing is waiting on a promise.')
     expect(screen.getByRole('heading', { name: 'Open loops' })).not.toBeNull()
-    expect(screen.getByText('conker loops add')).not.toBeNull()
-    expect(screen.getByText('conker loops done')).not.toBeNull()
-    expect(screen.getByText('conker loops drop')).not.toBeNull()
+    expect(screen.getByText(/Mark one done when it’s finished/)).not.toBeNull()
+    expect(screen.queryByText(/conker loops/)).toBeNull()
   })
 
   it('reads the open ones first and marks "Still open" as the pressed filter', async () => {
@@ -189,5 +197,98 @@ describe('GatewayOpenLoops', () => {
     await act(async () => reject(new GatewayError('aborted')))
     await screen.findByText('Nothing is marked done yet.')
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+})
+
+describe('changing a promise', () => {
+  const lastUndo = () => (toast.mock.calls.at(-1)?.[0] as { actionProps?: { onClick: () => void } }).actionProps
+
+  it('marks one done, reads the list again, and Undo puts it back at the new revision', async () => {
+    const list = vi.fn().mockResolvedValue(page([loop()]))
+    const setState = vi.fn(async (_: Pick<OpenLoop, 'id' | 'revision'>, state: OpenLoop['state']) => loop({ state, revision: 2 }))
+    show(list, { setState })
+    fireEvent.click(await screen.findByRole('button', { name: 'Done: Send the form to the accountant' }))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(setState).toHaveBeenCalledWith(loop(), 'done')
+    expect(toast.mock.calls[0][0]).toMatchObject({ title: 'Marked done', description: 'Send the form to the accountant' })
+    await act(async () => lastUndo()?.onClick())
+    expect(setState).toHaveBeenLastCalledWith(loop({ state: 'done', revision: 2 }), 'open')
+    expect(lastUndo()).toBeUndefined()
+  })
+
+  it('drops one, and opens a finished one again', async () => {
+    const setState = vi.fn(async (_: Pick<OpenLoop, 'id' | 'revision'>, state: OpenLoop['state']) => loop({ state }))
+    const list = vi.fn(async (state: string) => page([loop({ state: state as OpenLoop['state'] })]))
+    show(list as never, { setState })
+    fireEvent.click(await screen.findByRole('button', { name: 'Drop: Send the form to the accountant' }))
+    await waitFor(() => expect(setState).toHaveBeenCalledWith(loop(), 'dropped'))
+    fireEvent.click(screen.getByRole('button', { name: 'Dropped' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Open again: Send the form to the accountant' }))
+    await waitFor(() => expect(setState).toHaveBeenLastCalledWith(loop({ state: 'dropped' }), 'open'))
+  })
+
+  it('says why a change was not saved, and never says it was', async () => {
+    show(vi.fn().mockResolvedValue(page([loop()])), { setState: vi.fn().mockRejectedValue(new GatewayError('upstream-denied', 403)) })
+    fireEvent.click(await screen.findByRole('button', { name: 'Done: Send the form to the accountant' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('needs the next Conker update')
+    expect(toast).not.toHaveBeenCalled()
+  })
+})
+
+describe('adding a promise', () => {
+  const open = () => fireEvent.click(screen.getByRole('button', { name: 'Add a promise' }))
+  const submit = () => screen.getByRole('button', { name: 'Add promise' }) as HTMLButtonElement
+  const write = (text: string) => fireEvent.change(screen.getByLabelText('What was promised?'), { target: { value: text } })
+
+  it('files it in the newest open chat, then shows the open list again', async () => {
+    const list = vi.fn().mockResolvedValue(page([]))
+    const add = vi.fn().mockResolvedValue(loop())
+    show(list, { add }, async () => [session(), session({ id: 'sess_2', title: '', createdAt: '2026-11-20T10:00:00Z' }), session({ id: 'sess_3', status: 'closed', createdAt: '2026-11-22T10:00:00Z' })])
+    await screen.findByText('Nothing is waiting on a promise.')
+    open()
+    await screen.findByText('Untitled chat')
+    expect(submit().disabled).toBe(true)
+    write('  Call Maya ')
+    fireEvent.click(screen.getByRole('button', { name: 'Conker did' }))
+    fireEvent.change(screen.getByLabelText('By when? (optional)'), { target: { value: '2026-12-01' } })
+    fireEvent.click(submit())
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(add).toHaveBeenCalledWith({ sessionId: 'sess_2', text: 'Call Maya', promisedBy: 'conker', dueOn: '2026-12-01' })
+    expect(screen.queryByLabelText('What was promised?')).toBeNull()
+  })
+
+  it('goes back to Still open when added from another list', async () => {
+    const list = vi.fn().mockResolvedValue(page([]))
+    show(list, { add: vi.fn().mockResolvedValue(loop()) })
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await screen.findByText('Nothing is marked done yet.')
+    open()
+    await screen.findByText('Taxes')
+    write('Call Maya')
+    fireEvent.click(submit())
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith('open', null, expect.any(AbortSignal)))
+  })
+
+  it('keeps what was written when saving fails, and closes on Cancel', async () => {
+    show(vi.fn().mockResolvedValue(page([])), { add: vi.fn().mockRejectedValue(new GatewayError('http', 409)) })
+    open()
+    await screen.findByText('Taxes')
+    write('Call Maya')
+    fireEvent.click(screen.getByRole('button', { name: 'I did' }))
+    fireEvent.click(submit())
+    expect((await screen.findByRole('alert')).textContent).toContain('This couldn’t be saved')
+    expect((screen.getByLabelText('What was promised?') as HTMLTextAreaElement).value).toBe('Call Maya')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByLabelText('What was promised?')).toBeNull())
+  })
+
+  it('asks for a chat first when there is none, and says so when chats do not load', async () => {
+    show(vi.fn().mockResolvedValue(page([])), {}, async () => [])
+    open()
+    expect(await screen.findByText(/You have no chats yet/)).not.toBeNull()
+    cleanup()
+    show(vi.fn().mockResolvedValue(page([])), {}, () => Promise.reject(new GatewayError('network')))
+    open()
+    expect((await screen.findByRole('alert')).textContent).toContain('Your chats didn’t load')
   })
 })

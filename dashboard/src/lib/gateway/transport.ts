@@ -140,6 +140,7 @@ routes.GET.unshift(/^\/api\/control\/pi\/memory\/(?:upkeep|beliefs|recall-notice
 routes.POST.unshift(/^\/api\/control\/pi\/memory\/recall-notices\/mrn_[0-9a-f]{32}\/dismiss$/)
 routes.GET.unshift(/^\/api\/control\/pi\/memory\/[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}\/uses$/)
 routes.GET.unshift(/^\/api\/control\/pi\/open-loops$/)
+routes.POST.unshift(/^\/api\/control\/pi\/open-loops$/, /^\/api\/control\/pi\/open-loops\/loop_[0-9a-f]{32}\/state$/)
 // What Conker will start on its own soon, and what would hold each start back (R-U10): read only.
 routes.GET.unshift(/^\/api\/control\/pi\/insights\/tomorrow$/)
 // How often Conker reached for the owner, per week, and how many of those asks he acted on: read only, counts only.

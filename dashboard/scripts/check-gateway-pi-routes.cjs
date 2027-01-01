@@ -50,7 +50,7 @@ async function main() {
   await assert.rejects(transport.request(`${run}/steps`), error => error.kind === 'validation')
   assert.equal(snapshotGatewayOperation(`${run}/finish`, { expected_revision: 3, state: 'cancelled' }).path, `${run}/finish`)
   assert.equal(snapshotGatewayOperation('/api/control/pi/prompts/enhance', { text: 'plan my week' }).path, '/api/control/pi/prompts/enhance')
-  await assert.rejects(transport.request('/api/control/pi/open-loops/loop_0/state'), error => error.kind === 'validation')
+  await assert.rejects(transport.request('/api/control/pi/open-loops/loop_0/state', { method: 'POST', body: { state: 'done' } }), error => error.kind === 'validation')
   await assert.rejects(transport.request('/api/control/pi/memory/mem_judo/uses/extra'), error => error.kind === 'validation')
   await assert.rejects(transport.request('/api/control/pi/memory/unknown'), error => error.kind === 'validation')
   assert.throws(() => snapshotGatewayOperation('/api/control/pi/prompts/other', {}), error => error.kind === 'validation')

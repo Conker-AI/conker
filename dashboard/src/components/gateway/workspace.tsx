@@ -107,6 +107,7 @@ export function GatewayWorkspace({ runtime, activity, authStore, conversationSta
     if (chatActive && session) rememberOpenedChat(session)
   }, [chatActive, conversationState, session])
   const selectSession = useCallback((id: string | null) => navigate(id ? `/chat?session=${encodeURIComponent(id)}` : '/chat'), [navigate])
+  const listChats = useCallback((signal?: AbortSignal) => runtime.listSessions({ signal }), [runtime])
   const signOut = async () => { if (await authStore.getState().logout()) window.location.reload() }
   // Chat and Memory own their header so their controls stay with workspace state.
   return <SessionDiscoveryProvider runtime={runtime} authStore={authStore} workspace={conversationState} privacy={sourcePrivacy}><UniversalSearchProvider client={control.search} authStore={authStore} workspace={conversationState} sourcePrivacy={sourcePrivacy}><WorkspaceChromeProvider><InboxAttentionProvider owner={owner} proposals={proposals} checks={control.jobs} changes={control.changeRequests} asks={control.asks} recall={control.recallNotices} conversationState={conversationState}><ConnectedWorkspaceShell runtime={runtime} conversationState={conversationState} sourcePrivacy={sourcePrivacy} badge={badge} header={chatActive || memoryActive ? <></> : <GatewayHeader />} sidebar={<GatewaySidebar conversationState={conversationState} badge={badge} />}>
@@ -123,7 +124,7 @@ export function GatewayWorkspace({ runtime, activity, authStore, conversationSta
       {agentsActive && (location.pathname.replace(/\/+$/, '') === '/agents' && gatewayAgentSection(location.search) === 'templates' ? <GatewayPromptTemplates client={control.promptTemplates} /> : location.pathname.replace(/\/+$/, '') === '/agents' && gatewayAgentSection(location.search) === 'skills' ? <GatewaySkillsWorkspace client={control.skills} /> : location.pathname.replace(/\/+$/, '') === '/agents' && gatewayAgentSection(location.search) === 'teams' ? <GatewayTeamsWorkspace control={control} runtime={runtime} /> : <GatewayAgentsWorkspace client={control} />)}
       {companionSettingsActive && (params.get('tab') === 'harness' ? <GatewayAgentsWorkspace client={control} companion /> : <GatewayCharacterWorkspace client={control} />)}
       {projectsActive && <GatewayProjectsWorkspace control={control} runtime={runtime} activity={activity} />}
-      {route === 'loops' && <GatewayOpenLoops client={control.openLoops} />}
+      {route === 'loops' && <GatewayOpenLoops client={control.openLoops} chats={listChats} />}
       {route === 'share' && <GatewayShareCapture client={control.shared} />}
       {artifactsActive && <GatewayArtifactsWorkspace control={control} activity={activity} />}
       {jobsActive && <GatewayJobsWorkspace control={control} />}
