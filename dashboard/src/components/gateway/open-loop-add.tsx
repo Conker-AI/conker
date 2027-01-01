@@ -77,7 +77,7 @@ export function AddOpenLoopDialog({ client, chats, onClose, onAdded }: { client:
                 </div>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="loop-due">By when? (optional)</Label>
+                <Label htmlFor="loop-due" className="flex">By when? (optional)</Label>
                 <Input id="loop-due" type="date" className="w-44" value={due} onChange={event => setDue(event.target.value)} />
               </div>
               <div className="space-y-2">
