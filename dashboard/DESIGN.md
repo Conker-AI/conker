@@ -70,8 +70,8 @@ the list (Tools, Skills, MCP tools, Server services and backups, native and Code
 tables (Activity) open it in the page flow above the table. The heading takes focus, Escape, the
 close button or choosing the item again closes it, and focus returns to the item. `InlineDetails`
 takes `open` / `onOpenChange`. Dialogs remain for focused creation and confirmation
-(TaskDialogContent, ConfirmationDialog). The chat's views (Context, Thinking, Logs) open the same way, directly under the chat bar, on every
-screen size.
+(TaskDialogContent, ConfirmationDialog). A chat's Context and Details are full pages of the chat instead
+(owner, 27 December).
 On a phone the page's main action (`keepVisible`, e.g. New task) stays in the top bar and replaces the
 generic Ask Conker button; every other page action sits in the "…" menu, so the bar keeps one line.
 
@@ -132,8 +132,9 @@ as last checked. Failed reads, changed login identity, authentication changes an
 teardown clear private sign-in content. Busy controls retain keyboard focus without
 accepting duplicate operations. Subscription status does not prove inference readiness.
 
-The chat's views (Context, Thinking, Logs) open on request in `InlineDetails` under the chat bar,
-on every screen size. Their source reads run only while a view is open.
+A chat has one Context button and Details in the "..." menu. Each is a full page (`ChatPage`) in place
+of the messages, with its own address (`&view=context`), so Back returns to the chat; the conversation
+stays mounted behind it and keeps its draft, scroll and live answer. Usage is read only while Details are open.
 
 The chat workspace and Chats share one recent chat list in the
 authenticated workspace. A visible, online workspace checks it
@@ -220,8 +221,8 @@ Chat code loads in its own module while the workspace remains mounted across
 navigation, retaining streams and recovery state. The production entry-size
 guard remains unchanged.
 
-Calls & usage is a shared, initially closed disclosure in chat Details,
-the chat's Logs view and recorded run details. Its component and authenticated
+Calls & usage is a shared, initially closed disclosure in chat Details
+and recorded run details. Its component and authenticated
 read load only while opened on a visible surface. Closing, changing routes or
 forgetting the source cancels the read; authenticated session changes reject
 old responses. Usage is never retained in browser storage.
@@ -362,7 +363,7 @@ For working collection examples, read `src/components/gateway/chats-workspace.ts
 
 Choose the surface from the user's task, then reuse the same pattern wherever that task occurs. This is a frontend contract; it does not imply a connected executor or permission to add backend behavior.
 
-There are two overlay kinds (owner, 7 November): the centered `Dialog` for create, edit, confirm and connect, and the Ctrl+K palette (`src/components/gateway/universal-search-dialog.tsx`). A view the owner keeps open while working is an inline panel in the page (`InlineDetails`, including the chat's views), never an overlay. There are no side sheets. The only edge sheet left is the phone sidebar, which is navigation.
+There are two overlay kinds (owner, 7 November): the centered `Dialog` for create, edit, confirm and connect, and the Ctrl+K palette (`src/components/gateway/universal-search-dialog.tsx`). A view the owner keeps open while working is an inline panel in the page (`InlineDetails`), and something read at length, such as a chat's Context, is a full page; neither is an overlay. There are no side sheets. The only edge sheet left is the phone sidebar, which is navigation.
 
 | User intent | Surface / shared pattern | Examples |
 | --- | --- | --- |
@@ -523,7 +524,7 @@ The composer bar keeps the text box, Mode and Agent (the two outlined controls),
 
 The composer's first control is the mode (Auto, Fast, Balanced, Deep). Modes are presets over complexity, Think and research; Auto takes them from the routing model's proposal for the typed draft and shows each value with its reason before sending. Any change shows Custom; sending uses the values on screen. Think and research live in the draft; complexity travels with the turn (Hard = Pi's analysis hint). Auto never invents values: without helpers or a routing model it says so and leaves the settings to the owner.
 
-Conversation views (Context, Thinking, Logs) sit in the shell actions as one soft grouped strip of plain icons (`ConversationViewStrip`); the open view is pressed inside the strip. Each opens in `InlineDetails` under the chat bar, one view at a time, closed by default; the same icon or the close button shuts it. Phones fold the strip into the chat's "…" menu and open the view the same way. Views read saved Pi records only (turns, thinking results, memory status, usage): no timers, no invented steps. When navigation is hidden, the sidebar opener remains visible on both new and saved chat, including mobile. On a phone a chat's header has a back arrow to Chats, and a swipe right on the history does the same. `ConversationHistory` follows changing content only while near the bottom; reading older content exposes a latest-message control and linked-message navigation retains its target.
+An open chat has two pages, Context (the header button; the "…" menu on a phone) and Details (the "…" menu). Never show them in a dialog or in a box above the chat (owner, 27 December). They read saved Pi records only: no timers, no invented steps. When navigation is hidden, the sidebar opener remains visible on both new and saved chat, including mobile. On a phone a chat's header has a back arrow to Chats, and a swipe right on the history does the same. `ConversationHistory` follows changing content only while near the bottom; reading older content exposes a latest-message control and linked-message navigation retains its target.
 
 Message actions reveal on hover/focus for pointer users and remain visible on touch. A reply's action row ends with its saved turn facts after the time (model · seconds · cost, or "free"), read from the turn Pi linked to the message; a running or forgotten turn shows none. Keep user-message actions outside the bubble's layout height, avoid empty feedback rows, and retain full timestamps in accessible labels/tooltips. Runtime memory/tool evidence and approval/recovery controls remain sourced from saved turns: never turn prose into executable proposals or imply unsupported attachments/video calls.
 

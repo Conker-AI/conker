@@ -82,7 +82,6 @@ How Conker looks on your screens.
 | **Portraits in chat**<br>`appearance.portraits` | Shows the agent's portrait next to its messages. (applies right away) | on | owner settings |
 | **Sidebar**<br>`appearance.sidebar` | How the sidebar starts on large screens. Choices: Open, Collapsed, Collapse on small screens. (applies right away) | Open | owner settings |
 | **Sidebar places**<br>`appearance.sidebar_places` | Which places show in the sidebar. Choices: Projects, Memory, Agents, Tools, Jobs, Server. (applies right away) | Projects, Memory, Agents, Tools, Jobs, Server | owner settings |
-| **Chat views**<br>`appearance.chat_views` | Which views a chat's title bar offers: context, thinking and logs. Choices: Context, Thinking, Logs. (applies right away) | Context, Thinking, Logs | owner settings |
 
 ### Motion and sound
 

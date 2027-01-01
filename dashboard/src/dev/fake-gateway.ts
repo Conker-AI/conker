@@ -107,7 +107,7 @@ function seed(): Session[] {
   week.turns[0] = { ...week.turns[0], input_tokens: 1240, output_tokens: 310, cost_usd: 0 }
   // A tool step as Pi records it: the model's request, the tool record, then the answer.
   const step = (seq: number, role: Message['role'], content: string): Message => ({ id: `msg_${(60100 + seq).toString(16).padStart(16, '0')}`, session_id: week.id, seq, role, content, created_at: start + 60300 + seq, ...(role === 'user' ? {} : { turn_id: 'trn_60000_1' }) })
-  week.turns.push({ ...week.turns[0], id: 'trn_60000_1', started_at: start + 60303, ended_at: start + 60306 })
+  week.turns.push({ ...week.turns[0], id: 'trn_60000_1', started_at: start + 60303, ended_at: start + 60306, memory: { configured: true, pending_ingestion: 0, blocked_delivery: 0, pending_deletion: 0, notices: [], retrieval: { status: 'ok', package: { memories: [{}, {}, {}] } } } })
   week.messages.push(step(3, 'user', 'How much space is my projects folder using?'), step(4, 'assistant', '{"tool":"sandbox.run","args":{"command":"du -sh projects"}}'),
     step(5, 'tool', JSON.stringify({ tool: 'sandbox.run', ok: true, result: { exitCode: 0, stdout: '4.2G\tprojects\n', stderr: '', durationMs: 840, timedOut: false } })), step(6, 'assistant', 'Your projects folder uses 4.2 GB.'))
   return [withAgentTools(week, start),
