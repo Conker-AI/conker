@@ -196,7 +196,7 @@
       "gatewayRoutes": ["/api/control/pi/system/files/roots", "/api/control/pi/system/files/listings", "/api/control/pi/system/files/listings/{id}", "/api/control/pi/system/files/listings/{id}/resume"],
       "uiRoutes": ["/system?tab=files"], "cliCommands": ["conker inspect file-roots", "conker inspect file-listing REQUEST_ID", "conker apply files FILE"],
       "deploymentRequirements": ["toolgate", "GATEWAY_PI_OWNER_KEY", "PI_OWNER_KEY_SHA256", "operator-configured read-only roots", "fixed system.files-list ToolGate capability"],
-      "evidence": [{"path": "dashboard/src/lib/gateway/filesystem.ts", "contains": "execution: z.literal('directory-listing-only')"}, {"path": "dashboard/src/components/gateway/filesystem-workspace.tsx", "contains": "No file contents, editing, uploads, deletes, or shell access"}, {"path": "dashboard/src/lib/gateway/transport.ts", "contains": "No content or mutation route is browser reachable"}]
+      "evidence": [{"path": "dashboard/src/lib/gateway/filesystem.ts", "contains": "execution: z.literal('directory-listing-only')"}, {"path": "dashboard/src/components/gateway/filesystem-workspace.tsx", "contains": "Files can’t be opened, changed or deleted here"}, {"path": "dashboard/src/lib/gateway/transport.ts", "contains": "No content or mutation route is browser reachable"}]
     },
     {
       "id": "owner-terminal", "name": "Owner terminal", "authority": "gateway", "state": "deferred", "frozen": "Kept as built; no new features until the hero screens (chat, calls, Home, character) ship.", "gatewayRoutes": [], "uiRoutes": [], "cliCommands": [],
@@ -214,7 +214,7 @@
       "gatewayRoutes": ["/api/control/pi/system/inventory", "/api/control/pi/system/inventory/{id}", "/api/control/pi/system/inventory/{id}/resume", "/api/control/pi/system/inventory/configured/services", "/api/control/pi/system/inventory/configured/containers"],
       "uiRoutes": ["/system?tab=processes", "/system?tab=ports", "/system?tab=containers"], "cliCommands": ["conker inspect inventory-services", "conker inspect inventory-containers", "conker inspect inventory REQUEST_ID", "conker apply inventory FILE"],
       "deploymentRequirements": ["systemgate", "GATEWAY_PI_OWNER_KEY", "PI_OWNER_KEY_SHA256", "fixed system.inventory ToolGate capability"],
-      "evidence": [{"path": "dashboard/src/lib/gateway/host-inventory.ts", "contains": "refreshRequiresNewRequest: z.literal(true)"}, {"path": "dashboard/src/components/gateway/host-inventory-workspace.tsx", "contains": "Read only. Command lines, users, raw IDs, images, addresses, terminals and files are never shown."}, {"path": "dashboard/src/lib/gateway/transport.ts", "contains": "fixed read-only ToolGate observation"}]
+      "evidence": [{"path": "dashboard/src/lib/gateway/host-inventory.ts", "contains": "refreshRequiresNewRequest: z.literal(true)"}, {"path": "dashboard/src/components/gateway/host-inventory-workspace.tsx", "contains": "Private details, such as full commands, users and addresses, stay hidden."}, {"path": "dashboard/src/lib/gateway/transport.ts", "contains": "fixed read-only ToolGate observation"}]
     },
     {
       "id": "provider-secret-management", "name": "Write-only hosted provider credentials and paid-request policy", "authority": "conker-host", "state": "active", "gatewayRoutes": ["/api/host/providers"], "uiRoutes": ["/settings"],
