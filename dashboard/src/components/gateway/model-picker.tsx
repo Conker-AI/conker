@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GatewayControlClient, OwnerModelsConfiguration } from '@/lib/gateway/control'
 import { GatewayError } from '@/lib/gateway/transport'
-import { addClaudeModel, modelMenuLayout } from '@/lib/gateway/claude-models'
+import { addClaudeModel, answerListFull, modelMenuLayout } from '@/lib/gateway/claude-models'
 import { chatFeatureMessage } from '@/lib/gateway/chat-feature-errors'
 import { useServerSetting } from '@/settings/server-setting'
 import { PlanUsageRing } from './plan-usage-ring'
@@ -122,13 +122,17 @@ export function GatewayModelPicker({
     try {
       const current = await client.models()
       if (!current.configuration) throw new GatewayError('invalid-response')
+      if (answerListFull(current.configuration)) {
+        setAddError('Auto can choose between 8 models at most. Take one out in Settings > Models first.')
+        return false
+      }
       const { configuration, id } = addClaudeModel(current.configuration, route)
       const saved = await client.saveModels(configuration, current.revision)
       setCatalogue(saved.configuration ?? configuration)
       onChange(id)
       return true
     } catch (failure) {
-      setAddError(failure instanceof GatewayError && failure.code === 'revision_conflict' ? 'Your model list changed in another window. Try again.' : chatFeatureMessage(failure))
+      setAddError(failure instanceof GatewayError && failure.status === 409 ? 'Your model list changed in another window. Try again.' : chatFeatureMessage(failure))
       return false
     } finally {
       setAdding(false)

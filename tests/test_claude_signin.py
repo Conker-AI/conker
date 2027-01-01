@@ -257,6 +257,17 @@ def test_sign_in_relays_the_link_and_one_code_then_reads_connected(signin):
     assert argv[-1] == "login-relay" and process.wait(timeout=5) == 0
 
 
+def test_with_a_short_link_claude_code_refuses_a_code_from_another_sign_in(signin, monkeypatch):
+    monkeypatch.setenv("FAKE_LINK", SHORT)
+    monkeypatch.setenv("FAKE_MODE", "reject")
+    pending = signin.apply({"operation": "login"})
+    assert pending["authorizationUrl"] == SHORT and pending["codeEntry"] is True
+    other = "synthetic-authorization-code#" + "t" * 43
+    ended = signin.apply({"operation": "code", "loginId": pending["loginId"], "code": other})
+    assert codes(signin) == [other + "\n"]
+    assert ended["loginState"] == "failed" and ended["problem"] == "code_rejected"
+
+
 def test_a_code_from_another_sign_in_is_never_sent(signin):
     pending = signin.apply({"operation": "login"})
     other = "synthetic-authorization-code#" + "t" * 43

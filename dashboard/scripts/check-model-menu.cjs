@@ -43,14 +43,14 @@ layout = modelMenuLayout(aliases, selectable(aliases))
 assert.deepEqual([...layout.top, ...layout.more].slice(0, claudeModels.length).map(row => [row.name, row.id, row.route]), claudeModels.map(model => [model.name, null, model.route]), 'Every Claude model is offered')
 assert.deepEqual(layout.more.slice(claudeModels.length - NUMBERED).map(row => row.name), ['Claude Sonnet', 'Claude Haiku', 'Qwen 2.5 3B'], 'Alias entries are not passed off as a version')
 
-// Choosing one is an immutable change: it and the models never held are on and may answer, nothing else is touched.
+// Choosing one is an immutable change: it is on and may answer, nothing else is touched.
 const before = JSON.stringify(aliases)
 const { configuration: added, id: addedId } = addClaudeModel(aliases, 'claude-opus-5-6')
 assert.equal(addedId, 'claude-opus-5-6')
 assert.equal(JSON.stringify(aliases), before, 'The saved catalogue object is not mutated')
-assert.equal(added.models.length, aliases.models.length + claudeModels.length)
+assert.equal(added.models.length, aliases.models.length + 1)
 assert.deepEqual(added.models.slice(0, 3), aliases.models, 'Existing entries keep their place and content')
-assert.ok(claudeModels.every(model => added.roleSettings.roles.answer.eligibleModelIds.includes(model.route)))
+assert.deepEqual(added.roleSettings.roles.answer.eligibleModelIds, [...aliases.roleSettings.roles.answer.eligibleModelIds, 'claude-opus-5-6'], 'Auto gains only the chosen model')
 assert.equal(added.roleSettings.roles.answer.modelId, aliases.roleSettings.roles.answer.modelId, 'The default answer model does not change')
 assert.deepEqual(addClaudeModel(added, 'claude-opus-5-6').configuration, added, 'Adding twice changes nothing')
 const clashed = addClaudeModel(catalogue([entry('claude-opus-5-6', 'opus', 'Opus alias'), qwen]), 'claude-opus-5-6')

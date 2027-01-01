@@ -46,28 +46,32 @@ export function hasClaudePlan(config: Catalogue) {
   return config.providers.some(provider => provider.id === CLAUDE_PROVIDER_ID && provider.enabled)
 }
 
+/** Pi's limit on models that may answer while Auto routes with the local decision model (pi/models/roles.py). */
+const ROUTED_ANSWERS = 8
+
+/** Whether Pi would refuse one more answering model: Auto's local router takes a short list only. */
+export function answerListFull(config: Catalogue) {
+  const { answerMode, roles } = config.roleSettings
+  const routers = [roles.routing?.modelId, ...(roles.routing?.fallbackModelIds ?? [])]
+  return answerMode === 'router' && roles.answer.eligibleModelIds.length >= ROUTED_ANSWERS && config.models.some(model => model.providerId === 'decisions' && routers.includes(model.id))
+}
+
 /**
- * A new catalogue in which the Claude model `route` can answer, and that model's id. Claude models the
- * list has never held come along, so the lists in Settings offer them too. An entry the owner switched
- * off, or took out of the answer role, stays so unless it is the one chosen.
+ * A new catalogue in which the Claude model `route` can answer, and that model's id. Only the chosen
+ * model is added or switched on: Auto picks among the models that may answer, so adding the others
+ * too would let it use models the owner never chose.
  */
 export function addClaudeModel(config: Catalogue, route: string): { configuration: Catalogue; id: string } {
   const chosen = claudeModels.find(claude => claude.route === route)
   if (!chosen) throw new Error(`Not a Claude model: ${route}`)
-  const taken = new Set(config.models.map(model => model.id))
-  const added = claudeModels
-    .filter(claude => !entryFor(config, claude))
-    .map(claude => {
-      let id = claude.route
-      for (let n = 2; taken.has(id); n++) id = `${claude.route}-${n}`
-      taken.add(id)
-      return { id, providerId: CLAUDE_PROVIDER_ID, name: claude.name, route: claude.route, enabled: true, routingDescription: '' }
-    })
   const existing = entryFor(config, chosen)
-  const id = existing?.id ?? added.find(model => model.route === route)!.id
-  const models = [...config.models.map(model => (model === existing && !model.enabled ? { ...model, enabled: true } : model)), ...added]
+  let id = existing?.id ?? route
+  if (!existing) for (let n = 2; config.models.some(model => model.id === id); n++) id = `${route}-${n}`
+  const models = existing
+    ? config.models.map(model => (model === existing && !model.enabled ? { ...model, enabled: true } : model))
+    : [...config.models, { id, providerId: CLAUDE_PROVIDER_ID, name: chosen.name, route, enabled: true, routingDescription: '' }]
   const answer = config.roleSettings.roles.answer
-  const eligibleModelIds = [...new Set([...answer.eligibleModelIds, ...added.map(model => model.id), id])]
+  const eligibleModelIds = [...new Set([...answer.eligibleModelIds, id])]
   return { id, configuration: { ...config, models, roleSettings: { ...config.roleSettings, roles: { ...config.roleSettings.roles, answer: { ...answer, eligibleModelIds } } } } }
 }
 

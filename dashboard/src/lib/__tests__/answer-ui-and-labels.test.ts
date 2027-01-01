@@ -11,7 +11,7 @@ import { memoryRetrievalSummary, plainStatus } from '@/components/gateway/plain-
 import { chatGPTConnectionRules, nativeClaudeConnectionRules } from '@/components/gateway/subscription-rules'
 import { saveNewChatEffort } from '@/components/gateway/new-chat-effort'
 import { failedRunReason, skippedRunLabel } from '@/lib/gateway/job-run-words'
-import { claudeModels, CLAUDE_PROVIDER_ID, NUMBERED, addClaudeModel, hasClaudePlan, modelMenuLayout } from '@/lib/gateway/claude-models'
+import { claudeModels, CLAUDE_PROVIDER_ID, NUMBERED, addClaudeModel, answerListFull, hasClaudePlan, modelMenuLayout } from '@/lib/gateway/claude-models'
 import type { AutoSettings } from '@/lib/gateway/auto-settings'
 import type { SetupStatus, SetupStep } from '@/lib/gateway/control'
 import type { ChatGPTStatus } from '@/lib/gateway/chatgpt'
@@ -375,14 +375,14 @@ describe('Claude model catalogue', () => {
     expect(hasClaudePlan(catalogue([], []))).toBe(false)
   })
 
-  it('adds the chosen Claude model and every one the list never held', () => {
+  it('adds only the chosen Claude model, so Auto gains no other', () => {
     const models = [entry('openai', 'openai', 'GPT', 'gpt'), entry('claude-fable-5-2', 'openai', 'Taken id', 'other')]
     const config = catalogue(models, [plan], ['openai'])
     const { configuration: next, id } = addClaudeModel(config, 'claude-fable-5-2')
     expect(id).toBe('claude-fable-5-2-2')
     expect(next.models.find(model => model.id === id)).toEqual({ id, providerId: CLAUDE_PROVIDER_ID, name: 'Fable 5.2', route: 'claude-fable-5-2', enabled: true, routingDescription: '' })
-    expect(next.models).toHaveLength(2 + claudeModels.length)
-    expect(next.roleSettings.roles.answer.eligibleModelIds).toHaveLength(1 + claudeModels.length)
+    expect(next.models).toHaveLength(3)
+    expect(next.roleSettings.roles.answer.eligibleModelIds).toEqual(['openai', id])
     expect(next.roleSettings.roles.answer.modelId).toBeNull()
     expect(config.models).toHaveLength(2)
     expect(() => addClaudeModel(config, 'gpt')).toThrow('Not a Claude model')
@@ -396,6 +396,19 @@ describe('Claude model catalogue', () => {
     expect(next.roleSettings.roles.answer.eligibleModelIds).toContain('opus')
     expect(next.roleSettings.roles.answer.eligibleModelIds).not.toContain('haiku')
     expect(next.roleSettings.roles.answer.eligibleModelIds).not.toContain('sonnet')
+  })
+
+  it('knows when Auto with the local router can take no more answering models', () => {
+    const full = (count: number, answerMode: string, router: string) => {
+      const ids = Array.from({ length: count }, (_, index) => `m${index}`)
+      const config = catalogue([...ids.map(id => entry(id, 'openai', id, id)), entry('laya', 'decisions', 'Laya', 'model-routing')], [plan], ids)
+      const { answer } = config.roleSettings.roles
+      return answerListFull({ ...config, roleSettings: { ...config.roleSettings, answerMode, roles: { answer, routing: { ...answer, modelId: router, fallbackModelIds: [] } } } } as never)
+    }
+    expect(full(8, 'router', 'laya')).toBe(true)
+    expect(full(7, 'router', 'laya')).toBe(false)
+    expect(full(8, 'manual', 'laya')).toBe(false)
+    expect(full(8, 'router', 'm0')).toBe(false)
   })
 
   it('offers every Claude model, in the list or not, and keeps the other models after them', () => {

@@ -106,11 +106,12 @@ describe('GatewayModelPicker', () => {
       await waitFor(() => expect(onChange).toHaveBeenCalledWith('claude-opus-5-6'))
       expect(saveModels).toHaveBeenCalledTimes(1)
       expect(saveModels.mock.calls[0][1]).toBe(7)
+      expect(saveModels.mock.calls[0][0].roleSettings.roles.answer.eligibleModelIds).toEqual(['sonnet', 'claude-opus-5-6'])
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     })
 
     it('says why in the open menu when adding fails, and chooses nothing', async () => {
-      const { onChange, opus } = await open(vi.fn().mockRejectedValue(new GatewayError('http', 409, undefined, 'revision_conflict')))
+      const { onChange, opus } = await open(vi.fn().mockRejectedValue(new GatewayError('http', 409)))
       fireEvent.click(opus)
       expect((await screen.findByRole('alert')).textContent).toBe('Your model list changed in another window. Try again.')
       expect(onChange).not.toHaveBeenCalled()
