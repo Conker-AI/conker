@@ -10,18 +10,34 @@ import { GatewayError } from '@/lib/gateway/transport'
 import type { ChatSummary, ChatSummaryClient, Compaction, SummaryDraft } from '@/lib/gateway/chat-summary'
 import { ChatFeatureError } from '@/components/chat/chat-feature-error'
 import { formatDateTime } from '@/lib/date-format'
+import { gatewayConversationLink } from './navigation'
+import { ViewCard } from './view-card'
 
 type Slot = 'edit' | 'fold' | 'restore' | 'fork'
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-const needsSettings = 'Save the context settings above first.'
+const needsSettings = 'Save this chat’s instructions or budget first.'
 
 /** The chat's summary: edit, draft, restore an older version, fold old messages into it, or continue in a new chat from it. */
-export function ContextSummaryPanel(props: { client: ChatSummaryClient; sessionId: string; lastMessageId: string | null; disabled: boolean; onChanged: () => void }) {
+export function ContextSummaryPanel(props: { client: ChatSummaryClient; sessionId: string; lastMessageId: string | null; settingsRevision: number; disabled: boolean; onChanged: () => void }) {
   return <SummaryPanel key={props.sessionId} {...props} />
 }
 
-function SummaryPanel({ client, sessionId, lastMessageId, disabled, onChanged }: { client: ChatSummaryClient; sessionId: string; lastMessageId: string | null; disabled: boolean; onChanged: () => void }) {
+function SummaryPanel({
+  client,
+  sessionId,
+  lastMessageId,
+  settingsRevision,
+  disabled,
+  onChanged,
+}: {
+  client: ChatSummaryClient
+  sessionId: string
+  lastMessageId: string | null
+  settingsRevision: number
+  disabled: boolean
+  onChanged: () => void
+}) {
   const navigate = useNavigate()
   const [summary, setSummary] = useState<ChatSummary | null>(null)
   const [compaction, setCompaction] = useState<Compaction | null>(null)
@@ -91,7 +107,7 @@ function SummaryPanel({ client, sessionId, lastMessageId, disabled, onChanged }:
   const fold = () =>
     act('fold', async () => {
       if (!draft) return
-      await client.compact(sessionId, { policyRevision, summaryRevision: draft.summaryRevision, summary: text, covers: draft.messageIds })
+      await client.compact(sessionId, { policyRevision: currentPolicy, summaryRevision: draft.summaryRevision, summary: text, covers: draft.messageIds })
       await load()
       onChanged()
     })
@@ -104,21 +120,21 @@ function SummaryPanel({ client, sessionId, lastMessageId, disabled, onChanged }:
     })
   const fork = () =>
     act('fork', async () => {
-      const result = await client.fork(sessionId, { policyRevision, lastMessageId, summary: summary?.summary ?? '' })
+      const result = await client.fork(sessionId, { policyRevision: currentPolicy, lastMessageId, summary: summary?.summary ?? '' })
       setForkOpen(false)
       onChanged()
-      navigate(`/chat/${result.sessionId}`)
+      navigate(gatewayConversationLink(result.sessionId))
     })
 
+  // Settings saved on this page a moment ago count at once, without reading everything again.
+  const currentPolicy = Math.max(policyRevision, settingsRevision)
   const locked = disabled || busy
-  const hasSettings = policyRevision > 0
+  const hasSettings = currentPolicy > 0
   const earlier = summary?.versions.filter(version => version.revision !== summary.revision) ?? []
   const folded = compaction?.folded.length ?? 0
 
   return (
-    <section className="space-y-3" aria-label="Summary">
-      <h3 className="text-sm font-medium">Summary</h3>
-
+    <ViewCard title="Summary" description="A short version of this chat, so Conker keeps the point when old messages no longer fit.">
       <div className="space-y-2">
         <Textarea aria-label="Summary" rows={6} placeholder="No summary yet." value={text} disabled={locked || !summary} onChange={event => setText(event.target.value)} />
         <div className="flex flex-wrap items-center gap-2">
@@ -209,6 +225,6 @@ function SummaryPanel({ client, sessionId, lastMessageId, disabled, onChanged }:
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
+    </ViewCard>
   )
 }

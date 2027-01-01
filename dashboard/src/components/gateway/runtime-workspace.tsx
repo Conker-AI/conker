@@ -102,7 +102,6 @@ export function GatewayRuntimeWorkspace({ harnessBySession, control, client, act
   const [sessionAgents, setSessionAgents] = useState<Record<string, string>>({})
   const [detail, setDetail] = useState<RuntimeSessionDetail | null>(null)
   const [detailPending, setDetailPending] = useState(false)
-  const [turnDetailsOpen, setTurnDetailsOpen] = useState(false)
   const sendPending = operation === 'send'
   const [detailError, setDetailError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -368,7 +367,7 @@ export function GatewayRuntimeWorkspace({ harnessBySession, control, client, act
           setFirstModel={setFirstModel} firstSkills={firstSkills} setSkillChoices={setSkillChoices} setThinkChoice={setThinkChoice} firstEffort={firstEffort} setFirstEffort={setFirstEffort} setFirstPrivacy={setFirstPrivacy} setDictating={setDictating} draftEntries={draftEntries}
           createError={createError} pendingStart={pendingStart} recoverChatStart={recoverChatStart} startMissing={startMissing} /> : <OpenChatView visible={visible} knownForgotten={knownForgotten} current={current} safeSessions={safeSessions} selected={selected} control={control}
           pending={pending} historyLoading={historyLoading} attempt={attempt} chat={chat} observation={observation} focusedMessageId={focusedMessageId} thinkingCancellation={thinkingCancellation} draftController={draftController} replyComposer={replyComposer}
-          turnDetailsOpen={turnDetailsOpen} setTurnDetailsOpen={setTurnDetailsOpen} operation={operation} detailPending={detailPending} sendPending={sendPending} resumeTurn={resumeTurn} client={client} privacy={privacy} harnessBySession={harnessBySession}
+          operation={operation} detailPending={detailPending} sendPending={sendPending} resumeTurn={resumeTurn} client={client} privacy={privacy} harnessBySession={harnessBySession}
           active={active} draftEntries={draftEntries} forgottenIds={forgottenIds} draft={draft} recover={recover} recoveryActions={recoveryActions} reviewed={reviewed} setReviewed={setReviewed} safeTaskIntent={safeTaskIntent} workspace={workspace}
           selectedValue={selectedValue} activeAgentId={activeAgentId} activeAgentName={activeAgentName} setSessionAgents={setSessionAgents} headerExtra={headerExtra} setDictating={setDictating} dictating={dictating} templateActive={templateActive}
           inspectSubmission={inspectSubmission} setSkillChoices={setSkillChoices} setThinkChoice={setThinkChoice} />}

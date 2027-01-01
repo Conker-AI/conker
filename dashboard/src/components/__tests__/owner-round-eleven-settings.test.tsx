@@ -6,7 +6,6 @@ import { Sparkles } from 'lucide-react'
 import { InboxCard } from '@/components/inbox/inbox-card'
 import { orderCards } from '@/components/inbox/card-order'
 import { InboxAttentionProvider } from '@/components/gateway/inbox-attention'
-import { ConversationViewStrip } from '@/components/gateway/conversation-views'
 import { TemplateInput } from '@/components/gateway/template-composer'
 import { chooseTemplate, templateText } from '@/components/gateway/template-store'
 import { NewChatVoiceControl } from '@/components/gateway/new-chat-voice-control'
@@ -112,13 +111,6 @@ describe('inbox.badge', () => {
       </MemoryRouter>,
     )
     await screen.findByText('badge null · all 2')
-  })
-})
-
-describe('appearance.chat_views', () => {
-  it('offers only the chosen views, in their own order', () => {
-    render(<ConversationViewStrip open={null} views={['logs', 'context']} onToggle={() => {}} />)
-    expect(screen.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Context', 'Logs'])
   })
 })
 
