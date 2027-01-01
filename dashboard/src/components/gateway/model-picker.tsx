@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GatewayControlClient, OwnerModelsConfiguration } from '@/lib/gateway/control'
 import { GatewayError } from '@/lib/gateway/transport'
-import { addClaudeModels, hasClaudePlan, missingClaudeModels, modelMenuLayout } from '@/lib/gateway/claude-models'
+import { addClaudeModel, answerListFull, modelMenuLayout } from '@/lib/gateway/claude-models'
 import { chatFeatureMessage } from '@/lib/gateway/chat-feature-errors'
 import { useServerSetting } from '@/settings/server-setting'
 import { PlanUsageRing } from './plan-usage-ring'
 import { composerItem, useComposerValue } from '@/components/chat/composer-items'
-import { AUTO_KEY, ModelMenu } from './model-menu'
+import { ADD_KEY, AUTO_KEY, ModelMenu } from './model-menu'
 import { useChatEffort, type PendingEffort } from './use-chat-effort'
 import { useComposerMode } from './mode-control'
 
@@ -32,7 +32,6 @@ export function GatewayModelPicker({
   effort?: { sessionId: string | null; pending?: PendingEffort }
 }) {
   const [catalogue, setCatalogue] = useState<OwnerModelsConfiguration | null>(null)
-  const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
   const [adding, setAdding] = useState(false)
   const [addError, setAddError] = useState('')
@@ -69,7 +68,6 @@ export function GatewayModelPicker({
           if (request.signal.aborted) return
           loaded = true
           setCatalogue(result.configuration)
-          setRevision(result.revision)
           setError('')
         })
         .catch(error => {
@@ -116,20 +114,35 @@ export function GatewayModelPicker({
   // In the composer, the bar names a chosen model, or that one must be chosen; the configured default needs no mention.
   useComposerValue('model', chosenName ?? (manualRequired ? 'Choose a model' : null))
 
-  const missing = catalogue && hasClaudePlan(catalogue) ? missingClaudeModels(catalogue).length : 0
-  const addClaude = async () => {
-    if (!catalogue || adding) return
+  // A Claude model the list does not hold yet is added and then chosen, in one tap. The list is read
+  // again first: a change made in another window since this one loaded it is kept.
+  const addAndChoose = async (route: string) => {
     setAdding(true)
     setAddError('')
     try {
-      const saved = await client.saveModels(addClaudeModels(catalogue), revision)
-      if (saved.configuration) setCatalogue(saved.configuration)
-      setRevision(saved.revision)
+      const current = await client.models()
+      if (!current.configuration) throw new GatewayError('invalid-response')
+      if (answerListFull(current.configuration)) {
+        setAddError('Auto can choose between 8 models at most. Take one out in Settings > Models first.')
+        return false
+      }
+      const { configuration, id } = addClaudeModel(current.configuration, route)
+      const saved = await client.saveModels(configuration, current.revision)
+      setCatalogue(saved.configuration ?? configuration)
+      onChange(id)
+      return true
     } catch (failure) {
-      setAddError(failure instanceof GatewayError && failure.code === 'revision_conflict' ? 'Your model list changed in another window. Try again.' : chatFeatureMessage(failure))
+      setAddError(failure instanceof GatewayError && failure.status === 409 ? 'Your model list changed in another window. Try again.' : chatFeatureMessage(failure))
+      return false
     } finally {
       setAdding(false)
     }
+  }
+  const choose = async (key: string) => {
+    if (key.startsWith(ADD_KEY)) return addAndChoose(key.slice(ADD_KEY.length))
+    setAddError('')
+    onChange(key === AUTO_KEY ? '' : key)
+    return true
   }
   const lostModel = Boolean(value && catalogue && !models.some(model => model.id === value))
   return (
@@ -142,13 +155,14 @@ export function GatewayModelPicker({
         auto={Boolean(router)}
         lostModel={lostModel}
         selected={value || (router ? AUTO_KEY : selectedModelId)}
-        onSelect={key => onChange(key === AUTO_KEY ? '' : key)}
+        onSelect={choose}
+        adding={adding}
+        error={addError}
         effort={
           effort
             ? { value: chatEffort.effort, onChange: next => void chatEffort.choose(next), disabled: disabled || chatEffort.saving || !chatEffort.ready, note: chatEffort.note, error: chatEffort.error, newChat: chatEffort.newChat }
             : undefined
         }
-        add={missing ? { count: missing, pending: adding, error: addError, onAdd: () => void addClaude() } : undefined}
       />
       {planProvider && (ring === 'composer' || ring === 'both') && <PlanUsageRing client={client} provider={planProvider} />}
       {error && (
